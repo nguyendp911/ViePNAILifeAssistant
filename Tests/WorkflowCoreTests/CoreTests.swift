@@ -178,3 +178,77 @@ final class PluginStudio4Tests: XCTestCase {
         for url in examples { _ = try PluginPackage.decode(Data(contentsOf:url)) }
     }
 }
+
+
+final class MiniAppTests: XCTestCase {
+    func testDatabaseRoundTrip() throws {
+        var db = PluginDatabase()
+        try db.append(collection:"expenses",input:"{\"amount\":\"12000\",\"note\":\"Cà phê\"}")
+        try db.append(collection:"expenses",input:"{\"amount\":\"3000\"}")
+        XCTAssertEqual(db.records("expenses").count,2)
+        XCTAssertEqual(try db.sum(collection:"expenses",field:"amount"),15000)
+        XCTAssertEqual(try JSONDecoder().decode(PluginDatabase.self,from:JSONEncoder().encode(db)),db)
+        XCTAssertEqual(try JSONDecoder().decode([String:String].self,from:Data(db.latest("expenses").utf8))["amount"],"3000")
+    }
+    func testDatabaseIsolationAndRemove() throws {
+        var first = PluginDatabase(); let second = PluginDatabase()
+        try first.append(collection:"notes",input:"{\"note\":\"hello\"}")
+        XCTAssertTrue(second.records("notes").isEmpty)
+        let id = try XCTUnwrap(first.records("notes").first?.id)
+        first.remove(collection:"notes",id:id); XCTAssertTrue(first.collections.isEmpty)
+    }
+    func testDatabaseRejectsBadData() throws {
+        var db = PluginDatabase()
+        XCTAssertThrowsError(try db.append(collection:"../bad",input:"{\"x\":\"ok\"}"))
+        XCTAssertThrowsError(try db.append(collection:"notes",input:"{\"x\":1}"))
+        XCTAssertThrowsError(try db.append(collection:"notes",input:"{}"))
+        XCTAssertThrowsError(try db.append(collection:"notes",input:"{\"bad key\":\"x\"}"))
+        XCTAssertTrue(db.collections.isEmpty)
+        try db.append(collection:"notes",input:"{\"amount\":\"NaN\"}")
+        XCTAssertThrowsError(try db.sum(collection:"notes",field:"amount"))
+    }
+    func testDatabaseLimits() throws {
+        var db = PluginDatabase()
+        for i in 0..<16 { try db.append(collection:"c\(i)",input:"{\"x\":\"a\"}") }
+        XCTAssertThrowsError(try db.append(collection:"overflow",input:"{\"x\":\"b\"}"))
+        XCTAssertEqual(db.collections.count,16)
+    }
+    func testSchema3AndDowngrade() throws {
+        var flow = Workflow(name:"App",steps:[.init(action:.dbAppend,value:"notes")])
+        flow.appearance = .init(theme:.jade,icon:.notebook,dashboard:.init(collection:"notes"))
+        let package = PluginPackage(workflow:flow)
+        XCTAssertEqual(package.schemaVersion,3)
+        let decoded = try PluginPackage.decode(package.encode())
+        XCTAssertEqual(decoded.workflow.appearance,flow.appearance)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with:package.encode()) as? [String:Any])
+        json["schemaVersion"] = 2
+        XCTAssertThrowsError(try PluginPackage.decode(JSONSerialization.data(withJSONObject:json)))
+    }
+    func testDatabaseEffectTransport() async throws {
+        let flow = Workflow(name:"Sum",steps:[.init(action:.dbSum,value:"expenses",extra:"amount")])
+        let result = try await Engine().run(flow) { action,value,_ in
+            XCTAssertEqual(action,.dbSum)
+            XCTAssertEqual(try JSONDecoder().decode([String].self,from:Data(value.utf8)),["expenses","amount"])
+            return "42"
+        }
+        XCTAssertEqual(result.output,"42")
+    }
+    func testDatabaseSimulationBlocked() async {
+        do { _ = try await WorkflowDiagnostics.simulate(.init(name:"DB",steps:[.init(action:.dbList,value:"notes")]),input:""); XCTFail("Should not read data") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("Mô phỏng dừng")) }
+    }
+    func testMiniAppExamples() throws {
+        let root = URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let urls = try FileManager.default.contentsOfDirectory(at:root.appendingPathComponent("SDK/examples"),includingPropertiesForKeys:nil).filter{$0.lastPathComponent.hasSuffix("-miniapp.viepnplugin")}
+        XCTAssertEqual(urls.count,5)
+        for url in urls { let p = try PluginPackage.decode(Data(contentsOf:url)); XCTAssertEqual(p.schemaVersion,3) }
+    }
+    func testInvalidDashboard() {
+        XCTAssertThrowsError(try PluginAppearance(theme:.ocean,icon:.chart,dashboard:.init(collection:"../bad")).validate())
+    }
+    func testDatabaseNeedsSchema3() throws {
+        let flow = Workflow(name:"Data",steps:[.init(action:.dbCount,value:"notes")])
+        XCTAssertEqual(PluginPackage(workflow:flow).schemaVersion,3)
+        XCTAssertThrowsError(try Workflow(name:"Bad",steps:[.init(action:.dbSum,value:"notes",extra:"bad key")]).validate())
+    }
+}

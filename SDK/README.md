@@ -1,4 +1,4 @@
-# ViePN Plugin SDK 0.4.0
+# ViePN Plugin SDK 0.5.0
 
 Dành cho AI bên ngoài và lập trình viên. Plugin là JSON khai báo; không chạy Python, JS hoặc Swift tải từ file.
 
@@ -17,3 +17,6 @@ Mỗi action nhận đầu ra chuỗi từ bước trước. {{input}} và {{var
 - Tệp do người dùng chọn, copy vào thư mục tạm. Media sử dụng file đầu ra mới nhất nếu có. File gốc không sửa. Có thể chia sẻ file cuối trong Runner; không tự lưu vào Photos. Resize/crop/watermark/convert tái mã hóa ảnh, không giữ mọi EXIF.
 - jumpForward hỗ trợ if/else bằng nhảy tới trước; mapLines chỉ lặp thao tác văn bản có giới hạn. callPlugin chỉ gọi plugin thuần không có form, không lồng.
 - Tất cả tác vụ file/media/AI/callPlugin cần xác nhận; không thực hiện trong mô phỏng offline. Không có ZIP/unzip, vòng lặp tùy ý hay marketplace từ xa.
+
+## Mini Apps — schema 3
+Schema 1/2 giữ hỗ trợ; appearance/database yêu cầu schema 3. 62 action. Theme/icon/subtitle/dashboard, số lượng, tổng tùy chọn, biểu đồ nhỏ, bản ghi. dbAppend/list/count/sum/latest dùng local JSON theo ID cài đặt. Xác nhận từng tác vụ, 500 bản ghi/16 collection/800 KB, atomic write. Không cloud sync; tổng Double không thay thế kế toán chính xác. Xóa riêng hoặc toàn bộ qua UI; cập nhật giữ kho, nhân bản tạo kho mới. SDK Creator xuất prompt .txt; repo chứa schema và validator. Kho offline, không có widget extension hoặc marketplace online.

@@ -30,7 +30,7 @@ import AVFoundation
     }
     func persist() { do { try JSONEncoder().encode(flows).write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } catch { self.error = error.localizedDescription } }
     func save(_ flow: Workflow) { do { try flow.validate(); if let index = flows.firstIndex(where: {$0.id == flow.id}) { flows[index] = flow } else { flows.insert(flow, at: 0) }; persist() } catch { self.error = error.localizedDescription } }
-    func remove(_ id: UUID) { flows.removeAll {$0.id == id}; persist() }
+    func remove(_ id: UUID) { do { let updated = flows.filter { $0.id != id }; try JSONEncoder().encode(updated).write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); flows = updated; try LocalPluginData.erase(id) } catch { self.error = "Không thể hoàn tất xóa: " + error.localizedDescription } }
 }
 
 enum Vault {
@@ -81,10 +81,11 @@ struct PluginReview: View {
     var existing: Workflow? { store.flows.first { $0.plugin?.id == package.pluginID || $0.id == package.pluginID } }
     var body: some View { NavigationStack { List {
         Section("Thông tin plugin") { Text(package.workflow.name).font(.title2.bold()); Text(package.workflow.summary); LabeledContent("Phiên bản", value: String(package.revision)); LabeledContent("Tác giả (tự khai)", value: package.author.isEmpty ? "Không rõ" : package.author); Text("Nguồn chưa được xác minh. File không tự chạy khi cài.").foregroundStyle(.secondary) }
+        if let appearance = package.workflow.appearance { Section("Mini App") { MiniAppHero(name: package.workflow.name, appearance: appearance); if let dashboard = appearance.dashboard { LabeledContent("Bộ sưu tập", value: dashboard.collection) } } }
         if let form = package.workflow.form { Section("Giao diện plugin") { Text(form.title); ForEach(form.fields) { field in LabeledContent(field.label, value: field.kind.rawValue) } } }
         Section("Quyền khi thực thi") { if package.permissions.isEmpty { Text("Không có hành động cần xác nhận.") }; ForEach(package.permissions, id: \.self) { Label($0.title, systemImage: "lock.shield") }; Text("Quyền được xác định từ các bước thực tế; cài plugin không cấp quyền tự động.").font(.caption) }
         Section("Toàn bộ hành động") { ForEach(package.workflow.steps) { step in VStack(alignment: .leading) { Text(step.action.title).font(.headline); if !step.value.isEmpty { Text(step.value).textSelection(.enabled) }; if !step.extra.isEmpty { Text(step.extra).textSelection(.enabled) } } } }
-        if let existing { Section("Cập nhật") { Text("Thay thế ‘\(existing.name)’ và các chỉnh sửa cục bộ. Phiên bản hiện tại: \(existing.plugin?.revision ?? 1).") } }
+        if let existing { Section("Cập nhật") { Text("Thay thế ‘\(existing.name)’ và các chỉnh sửa cục bộ. Dữ liệu đã lưu của plugin được giữ; phiên bản mới có thể đọc dữ liệu đó khi bạn cho phép. Phiên bản hiện tại: \(existing.plugin?.revision ?? 1).") } }
         if !error.isEmpty { Section("Lỗi") { Text(error).foregroundStyle(.orange) } }
         Section { Button(existing == nil ? "Cài plugin" : "Xác nhận thay thế plugin") { do { try store.install(package); dismiss() } catch { self.error = error.localizedDescription } }.disabled((existing?.plugin?.revision ?? 0) > package.revision) }
     }.navigationTitle("Xem trước plugin").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } } } }
@@ -97,6 +98,7 @@ struct Home: View {
         TabView(selection: $selection) {
             NavigationStack { LibraryView() }.tabItem { Label("Thư viện", systemImage: "square.stack.3d.up") }.tag(0)
             NavigationStack { AIView() }.tabItem { Label("AI Studio", systemImage: "sparkles") }.tag(1)
+            NavigationStack { PluginGallery() }.tabItem { Label("Khám phá", systemImage: "square.grid.2x2") }.tag(3)
             NavigationStack { SettingsView() }.tabItem { Label("Cài đặt", systemImage: "gearshape") }.tag(2)
         }.tint(accent)
         .sheet(item: $store.pendingPlugin) { PluginReview(package: $0).environmentObject(store) }
@@ -125,7 +127,7 @@ struct LibraryView: View {
                 TextField("Tìm phím tắt", text: $search).textFieldStyle(.roundedBorder)
                 ForEach(filtered) { flow in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack { Image(systemName: "bolt.fill").foregroundStyle(accent).frame(width: 38, height: 38).background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
+                        HStack { Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill").foregroundStyle(flow.appearance?.theme.tint ?? accent).frame(width: 38, height: 38).background((flow.appearance?.theme.tint ?? accent).opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Nhân bản", systemImage: "plus.square.on.square") { var copy = flow; copy.id = UUID(); copy.plugin = nil; copy.name = String((flow.name + " - Bản sao").prefix(120)); store.save(copy) }; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
                         Text(flow.summary).font(.subheadline).foregroundStyle(.secondary)
                         Button {running = flow} label: {Label("Chạy phím tắt", systemImage: "play.fill").frame(maxWidth: .infinity)}.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                     }.padding(16).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
@@ -135,7 +137,7 @@ struct LibraryView: View {
         .sheet(item: $editing) { EditorView(flow: $0) {store.save($0)} }
         .sheet(isPresented: $urlImport) { URLPluginView { data in urlImport = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { do { try store.preparePlugin(data) } catch { store.error = error.localizedDescription } } } }
         .sheet(item: $running) { RunnerView(flow: $0) }
-        .confirmationDialog("Xóa phím tắt?", isPresented: Binding(get: {deleting != nil}, set: {if !$0 {deleting = nil}}), titleVisibility: .visible) { Button("Xóa", role: .destructive) {if let flow = deleting {store.remove(flow.id)}; deleting = nil} }
+        .confirmationDialog("Xóa phím tắt và dữ liệu riêng của nó?", isPresented: Binding(get: {deleting != nil}, set: {if !$0 {deleting = nil}}), titleVisibility: .visible) { Button("Xóa", role: .destructive) {if let flow = deleting {store.remove(flow.id)}; deleting = nil} }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.viepnPlugin, .json, .plainText]) { result in do {
             let url = try result.get(); let data = try readImport(url)
             if url.pathExtension.lowercased() == "viepnplugin" || ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["format"] != nil { try store.preparePlugin(data) }
@@ -152,6 +154,7 @@ struct EditorView: View {
     @State private var showRepair = false
     @State private var optimized: Workflow?
     @State private var showForm = false
+    @State private var showAppearance = false
     var body: some View {
         NavigationStack { List {
             Section("Thông tin") { TextField("Tên", text: $flow.name); TextField("Mô tả", text: $flow.summary, axis: .vertical) }
@@ -166,6 +169,7 @@ struct EditorView: View {
                 NavigationLink { DiagnosticsView(flow: flow) } label: { Label("Kiểm tra & mô phỏng offline", systemImage: "checkmark.shield") }
                 Button { showRepair = true } label: { Label("AI đề xuất sửa workflow", systemImage: "wand.and.stars") }
                 Button { showForm = true } label: { Label("Thiết kế biểu mẫu plugin", systemImage: "rectangle.and.pencil.and.ellipsis") }
+                Button { showAppearance = true } label: { Label("Mini App Design Studio", systemImage: "paintpalette") }
                 Button { do { optimized = try WorkflowOptimizer.proposal(flow) } catch { self.error = error.localizedDescription } } label: { Label("Tối ưu các bước trùng lặp", systemImage: "bolt.badge.checkmark") }
                 if let optimized {
                     Text("Đề xuất: \(flow.steps.count) → \(optimized.steps.count) bước").font(.caption)
@@ -176,6 +180,7 @@ struct EditorView: View {
         }.navigationTitle("Workflow Studio").toolbar { ToolbarItem(placement: .cancellationAction) {Button("Hủy") {dismiss()}}; ToolbarItem(placement: .primaryAction) {Button("Lưu") {do {try flow.validate(); onSave(flow); dismiss()} catch {self.error = error.localizedDescription}}}; ToolbarItem(placement: .bottomBar) {EditButton()} }
         .sheet(isPresented: $showRepair) { RepairView(original: flow) { updated in flow = updated } }
         .sheet(isPresented: $showForm) { FormDesigner(form: flow.form) { form in flow.form = form } }
+        .sheet(isPresented: $showAppearance) { AppearanceDesigner(name: flow.name, appearance: flow.appearance) { flow.appearance = $0 } }
         .onChange(of: flow.steps) { _, _ in optimized = nil }
         .alert("Kiểm tra phím tắt", isPresented: Binding(get: {!error.isEmpty}, set: {if !$0 {error = ""}})) {Button("OK") {error = ""}} message: {Text(error)} }
     }
@@ -191,8 +196,8 @@ struct AIView: View {
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 18) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(accent)
-            Text("Bạn muốn tự động hóa điều gì?").font(.largeTitle.bold())
-            Text("AI tạo một quy trình có thể chỉnh sửa. Không hành động nào được chạy tự động khi tạo.").foregroundStyle(.secondary)
+            Text("Bạn muốn tạo công cụ gì?").font(.largeTitle.bold())
+            Text("AI Architect tạo workflow, biểu mẫu, phong cách và dashboard có thể chỉnh sửa. Không tự chạy hoặc cấp quyền khi tạo.").foregroundStyle(.secondary)
             TextField("Mô tả bằng tiếng Việt…", text: $prompt, axis: .vertical).lineLimit(5...10).padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
             ForEach(["Xóa khoảng trắng, viết hoa và sao chép kết quả", "Đếm số ký tự của nội dung nhập", "Tạo ngày giờ hiện tại rồi sao chép"], id: \.self) { example in Button {prompt = example} label: {Label(example, systemImage: "wand.and.stars").frame(maxWidth: .infinity, alignment: .leading)}.buttonStyle(.bordered) }
             Button {generate()} label: {HStack {if busy {ProgressView()} else {Image(systemName: "sparkles")}; Text(busy ? "Đang tạo…" : "Tạo phím tắt AI")}.frame(maxWidth: .infinity)}.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black).disabled(busy || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 8000)
@@ -220,8 +225,8 @@ struct SettingsView: View {
             if !message.isEmpty {Text(message).font(.caption)}
         } header: {Text("AI Provider")} footer: {Text("Chỉ sử dụng endpoint tin cậy: API key và prompt sẽ được gửi tới URL này. API có thể phát sinh phí riêng. Đổi model nếu nhà cung cấp ngừng hỗ trợ model mặc định.")}
         Section("Tích hợp iOS") {ShortcutsLink(); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
-        Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; ShareLink(item: PluginPackage.aiInstruction) { Label("Chia sẻ hướng dẫn cho AI", systemImage: "square.and.arrow.up") } }
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.4.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; NavigationLink { SDKExportView() } label: { Label("Xuất bộ hướng dẫn AI & SDK", systemImage: "square.and.arrow.up") } }
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.5.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -240,9 +245,14 @@ struct RunnerView: View {
     @State private var outputFile: URL?
     @State private var selectingFile = false
     @State private var workspace = UUID()
+    @State private var database = PluginDatabase()
+    @State private var showData = false
     @AppStorage("endpoint") private var endpoint = "https://api.openai.com/v1/chat/completions"
     @AppStorage("model") private var model = "gpt-4.1-mini"
     var body: some View {NavigationStack {Form {
+        if let appearance = flow.appearance { Section { MiniAppHero(name: flow.name, appearance: appearance) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+        if let dashboard = flow.appearance?.dashboard { Section("Dashboard") { MiniDashboard(database: database, spec: dashboard); Button("Quản lý dữ liệu", systemImage: "tray.full") { showData = true }.disabled(running) } }
+        else if flow.steps.contains(where: { $0.action.usesDatabase }) { Section("Dữ liệu plugin") { Button("Quản lý dữ liệu", systemImage: "tray.full") { showData = true }.disabled(running) } }
         if let form = flow.form {
             Section(form.title) {
                 ForEach(form.fields) { field in DynamicFieldView(field: field, value: Binding(get: { values[field.key] ?? "" }, set: { values[field.key] = $0 })) }
@@ -263,10 +273,13 @@ struct RunnerView: View {
         if !error.isEmpty {Section("Lỗi") {Text(error).foregroundStyle(.orange)}}
     }.navigationTitle(flow.name).toolbar {ToolbarItem(placement: .cancellationAction) {Button("Đóng") {stop(); dismiss()}}}
     .alert("Cho phép hành động?", isPresented: $approval) {Button("Cho phép") {resolve(true)}; Button("Từ chối", role: .cancel) {resolve(false)}} message: {Text(approvalText)}
-    .onAppear { if values.isEmpty { values = flow.form?.initialValues() ?? [:] } }
+    .tint(flow.appearance?.theme.tint ?? accent)
+    .onAppear { if values.isEmpty { values = flow.form?.initialValues() ?? [:] }; reloadDatabase() }
+    .sheet(isPresented: $showData, onDismiss: { reloadDatabase() }) { PluginDataView(flow: flow) }
     .fileImporter(isPresented: $selectingFile, allowedContentTypes: [.item]) { selection in do { selectedFile = try PluginFiles.importCopy(selection.get(), workspace: workspace); outputFile = nil } catch { self.error = error.localizedDescription } }
     .onDisappear {stop()}}
     }
+    @MainActor func reloadDatabase() { do { database = try LocalPluginData.read(flow.id) } catch { self.error = error.localizedDescription } }
     @MainActor func resolve(_ value: Bool) {let pending = decision; decision = nil; approval = false; pending?.resume(returning: value)}
     @MainActor func stop() {task?.cancel(); resolve(false)}
     @MainActor func confirm(_ message: String) async -> Bool {if Task.isCancelled {return false}; return await withCheckedContinuation {continuation in decision = continuation; approvalText = message; approval = true}}
@@ -279,14 +292,30 @@ struct RunnerView: View {
         var detail = [.openURL, .httpGet].contains(action) ? "\n\(value)" : ""
         if action == .videoTrim { detail += "\nKhoảng cắt: \(value)" }
         if action == .aiText { detail = "\nGửi chỉ dẫn và \(current.utf8.count) byte văn bản tới \(runEndpoint). Có thể phát sinh phí API.\nChỉ dẫn: \(value.prefix(200))" }
-        if action.usesFile { detail = "\nTệp: \((outputFile ?? selectedFile)?.lastPathComponent ?? "Chưa chọn")" }
+        if action.usesFile { detail += "\nTệp: \((outputFile ?? selectedFile)?.lastPathComponent ?? "Chưa chọn")" }
         if action == .callPlugin { detail = "\nUUID plugin: \(value)" }
+        if action.usesDatabase { detail = "\nChỉ trong dữ liệu riêng của \(flow.name). Bộ sưu tập/tham số: \(value)" + (action == .dbAppend ? "\nLưu \(current.utf8.count) byte JSON đầu vào." : "") }
         guard await confirm(action.title + detail) else {throw FlowError.denied}; try Task.checkCancellation()
         switch action {
         case .clipboardRead: return UIPasteboard.general.string ?? ""
         case .clipboardWrite: UIPasteboard.general.string = current; return current
         case .openURL: let url = try Engine.safeURL(value); guard await UIApplication.shared.open(url) else {throw FlowError.invalid("Không mở được URL.")}; return current
         case .httpGet: let data = try await Network.request(URLRequest(url: try Engine.safeURL(value), timeoutInterval: 25)); guard let text = String(data: data, encoding: .utf8) else {throw FlowError.invalid("Phản hồi không phải UTF-8.")}; return text
+        case .dbAppend, .dbList, .dbCount, .dbSum, .dbLatest:
+            var data = try LocalPluginData.read(flow.id)
+            let answer: String
+            switch action {
+            case .dbAppend: try data.append(collection: value, input: current); try LocalPluginData.write(data, id: flow.id); answer = current
+            case .dbList: answer = try data.jsonRecords(value)
+            case .dbCount: answer = String(data.records(value).count)
+            case .dbLatest: answer = try data.latest(value)
+            case .dbSum:
+                let args = try JSONDecoder().decode([String].self, from: Data(value.utf8))
+                guard args.count == 2 else { throw FlowError.invalid("Thiếu collection hoặc key.") }
+                answer = String(try data.sum(collection: args[0], field: args[1]))
+            default: throw FlowError.unsupported
+            }
+            database = data; return answer
         case .aiText:
             return try await AIService.processText(instruction: value, input: current, endpoint: runEndpoint, model: runModel, key: Vault.read(runEndpoint))
         case .callPlugin:
@@ -322,7 +351,7 @@ struct RunViePNIntent: AppIntent {
         let flows = try JSONDecoder().decode([Workflow].self, from: Data(contentsOf: FlowStore.file))
         let matches = flows.filter { $0.name == workflowName }
         guard matches.count == 1, let flow = matches.first else { throw FlowError.invalid("Không tìm thấy một workflow duy nhất có tên này.") }
-        guard !flow.steps.contains(where: { $0.action.needsApproval }) else { throw FlowError.denied }
+        guard flow.form == nil, !flow.steps.contains(where: { $0.action.needsApproval }) else { throw FlowError.denied }
         let result = try await Engine().run(flow, input: input) { _,_,_ in throw FlowError.denied }
         return .result(value: result.output)
     }
@@ -448,7 +477,7 @@ struct ActionCatalogView: View {
     @State private var search = ""
     var body: some View {
         List {
-            Section { Text("\(Action.allCases.count) hành động hỗ trợ. Plugin cũ schema 1 tiếp tục chạy; biểu mẫu dùng schema 2; plugin dùng hành động mới cần phiên bản tương ứng (0.3.0 hoặc 0.4.0).").font(.caption) }
+            Section { Text("\(Action.allCases.count) hành động hỗ trợ. Plugin cũ schema 1 tiếp tục chạy; biểu mẫu dùng schema 2; plugin dùng hành động mới cần phiên bản tương ứng (0.3.0–0.5.0).").font(.caption) }
             ForEach(Action.allCases.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.rawValue.localizedCaseInsensitiveContains(search) }, id: \.self) { action in
                 VStack(alignment: .leading, spacing: 4) {
                     Label(action.title, systemImage: action.needsApproval ? "lock.shield" : "bolt.circle").font(.headline)
@@ -678,5 +707,286 @@ enum PluginFiles {
             try check(dest); return .init(text: "Đã tạo \(dest.lastPathComponent)", file: dest)
         default: throw FlowError.unsupported
         }
+    }
+}
+
+
+extension PluginTheme {
+    var tint: Color {
+        switch self {
+        case .midnight: return Color(red: 0.62, green: 0.70, blue: 0.95)
+        case .ocean: return .cyan
+        case .jade: return Color(red: 0.31, green: 0.83, blue: 0.63)
+        case .rose: return .pink
+        case .amber: return .orange
+        case .violet: return .purple
+        }
+    }
+}
+extension PluginIcon {
+    var symbol: String {
+        switch self {
+        case .bolt: return "bolt.fill"
+        case .wallet: return "wallet.bifold.fill"
+        case .notebook: return "book.closed.fill"
+        case .checklist: return "checklist"
+        case .camera: return "camera.fill"
+        case .chart: return "chart.bar.xaxis"
+        case .heart: return "heart.fill"
+        case .sparkles: return "sparkles"
+        }
+    }
+}
+struct MiniAppHero: View {
+    let name: String
+    let appearance: PluginAppearance
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("VIEPN  /  MINI APP", systemImage: appearance.icon.symbol).font(.caption.monospaced().weight(.semibold)).foregroundStyle(appearance.theme.tint)
+            Text(name).font(.system(.largeTitle, design: .rounded).weight(.bold))
+            if let subtitle = appearance.subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+        .background(LinearGradient(colors: [appearance.theme.tint.opacity(0.24), Color(.secondarySystemBackground)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+        .overlay(alignment: .topTrailing) { Image(systemName: appearance.icon.symbol).font(.system(size: 54)).foregroundStyle(appearance.theme.tint.opacity(0.10)).padding(14).accessibilityHidden(true) }
+    }
+}
+struct AppearanceDesigner: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let apply: (PluginAppearance?) -> Void
+    @State private var draft: PluginAppearance
+    @State private var hasDashboard: Bool
+    @State private var collection: String
+    @State private var field: String
+    @State private var label: String
+    @State private var error = ""
+    init(name: String, appearance: PluginAppearance?, apply: @escaping (PluginAppearance?) -> Void) {
+        self.name = name; self.apply = apply
+        _draft = State(initialValue: appearance ?? .init())
+        _hasDashboard = State(initialValue: appearance?.dashboard != nil)
+        _collection = State(initialValue: appearance?.dashboard?.collection ?? "records")
+        _field = State(initialValue: appearance?.dashboard?.amountField ?? "")
+        _label = State(initialValue: appearance?.dashboard?.amountLabel ?? "")
+    }
+    var body: some View {
+        NavigationStack { Form {
+            Section { MiniAppHero(name: name, appearance: draft) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            Section("Thiết kế") {
+                Picker("Màu chủ đề", selection: $draft.theme) { ForEach(PluginTheme.allCases, id: \.self) { theme in Label(theme.rawValue.capitalized, systemImage: "circle.fill").foregroundStyle(theme.tint).tag(theme) } }
+                Picker("Biểu tượng", selection: $draft.icon) { ForEach(PluginIcon.allCases, id: \.self) { icon in Label(icon.rawValue, systemImage: icon.symbol).tag(icon) } }
+                TextField("Tiêu đề phụ", text: Binding(get: { draft.subtitle ?? "" }, set: { draft.subtitle = $0 }))
+            }
+            Section("Dashboard dữ liệu") {
+                Toggle("Hiển thị dashboard", isOn: $hasDashboard)
+                if hasDashboard {
+                    TextField("Collection", text: $collection).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Key trường số (tùy chọn)", text: $field).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Tên chỉ số tổng", text: $label)
+                    Text("Dashboard đọc dữ liệu cục bộ, không gửi tới AI. Collection cần khớp dbAppend.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section { Button("Bỏ thiết kế riêng", role: .destructive) { apply(nil); dismiss() } }
+            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+        }.navigationTitle("Mini App Design").toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Áp dụng") { do {
+                draft.dashboard = hasDashboard ? .init(collection: collection, amountField: field.isEmpty ? nil : field, amountLabel: label.isEmpty ? nil : label) : nil
+                try draft.validate(); apply(draft); dismiss()
+            } catch { self.error = error.localizedDescription } } }
+        } }
+    }
+}
+
+@MainActor enum LocalPluginData {
+    static func path(_ id: UUID) throws -> URL {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let folder = base.appendingPathComponent("PluginDatabases", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+        return folder.appendingPathComponent(id.uuidString + ".json")
+    }
+    static func read(_ id: UUID) throws -> PluginDatabase {
+        let url = try path(id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return PluginDatabase() }
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= PluginDatabase.maxBytes else { throw FlowError.tooLarge }
+        let data = try JSONDecoder().decode(PluginDatabase.self, from: Data(contentsOf: url))
+        try data.validate(); return data
+    }
+    static func write(_ db: PluginDatabase, id: UUID) throws {
+        try db.validate()
+        try JSONEncoder().encode(db).write(to: path(id), options: [.atomic, .completeFileProtection])
+    }
+    static func erase(_ id: UUID) throws {
+        let url = try path(id); if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+}
+struct MiniDashboard: View {
+    let database: PluginDatabase
+    let spec: PluginDashboard
+    var records: [PluginRecord] { database.records(spec.collection) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("BẢN GHI").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(records.count, format: .number).font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if let field = spec.amountField {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(spec.amountLabel ?? "TỔNG").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        if let sum = try? database.sum(collection: spec.collection, field: field) { Text(sum, format: .number.precision(.fractionLength(0...2))).font(.system(.title2, design: .rounded).bold()).monospacedDigit() }
+                        else { Text("Dữ liệu số lỗi").font(.caption).foregroundStyle(.orange) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if let field = spec.amountField {
+                let recent = Array(records.suffix(7))
+                let amounts = recent.compactMap { record -> Double? in guard let v = record.fields[field], let n = Double(v), n.isFinite else { return nil }; return n }
+                if amounts.count == recent.count && !amounts.isEmpty && amounts.allSatisfy({ $0 >= 0 }) {
+                    let maxValue = max(amounts.max() ?? 1, 1)
+                    Text("7 bản ghi gần nhất").font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        ForEach(amounts.indices, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.85))
+                                .frame(height: max(2, CGFloat(amounts[i] / maxValue) * 68))
+                                .accessibilityLabel(Text(amounts[i], format: .number))
+                        }
+                    }.frame(height: 70, alignment: .bottom)
+                }
+            }
+            if records.isEmpty { Text("Chưa có dữ liệu. Chạy plugin để lưu bản ghi đầu tiên.").font(.caption).foregroundStyle(.secondary) }
+            else {
+                Text("Mới nhất").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(Array(records.suffix(3).reversed())) { record in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.createdAt).font(.caption2).foregroundStyle(.secondary)
+                        ForEach(record.fields.keys.sorted(), id: \.self) { key in LabeledContent(key, value: record.fields[key] ?? "").font(.caption).lineLimit(2) }
+                    }.padding(.vertical, 5)
+                }
+            }
+        }.padding(.vertical, 6)
+    }
+}
+@MainActor struct PluginDataView: View {
+    @Environment(\.dismiss) private var dismiss
+    let flow: Workflow
+    @State private var db = PluginDatabase()
+    @State private var error = ""
+    @State private var clear = false
+    @State private var pendingRecord: PluginRecord?
+    @State private var pendingCollection = ""
+    var body: some View {
+        NavigationStack { List {
+            if db.collections.isEmpty { Text("Chưa có dữ liệu.").foregroundStyle(.secondary) }
+            ForEach(db.collections.keys.sorted(), id: \.self) { collection in
+                Section(collection) {
+                    ForEach(db.records(collection).reversed()) { record in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(record.createdAt).font(.caption).foregroundStyle(.secondary)
+                            ForEach(record.fields.keys.sorted(), id: \.self) { key in LabeledContent(key, value: record.fields[key] ?? "").textSelection(.enabled) }
+                            Button("Xóa bản ghi", role: .destructive) { pendingCollection = collection; pendingRecord = record }.font(.caption)
+                        }
+                    }
+                }
+            }
+            if !db.collections.isEmpty { Section {
+                if let json = try? JSONEncoder().encode(db), let text = String(data: json, encoding: .utf8) { ShareLink(item: text) { Label("Chia sẻ bản sao JSON", systemImage: "square.and.arrow.up") } }
+                Button("Xóa toàn bộ dữ liệu plugin", role: .destructive) { clear = true }
+            } }
+            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+        }.navigationTitle("Dữ liệu riêng").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Đóng") { dismiss() } } }
+        .onAppear { refresh() }
+        .confirmationDialog("Xóa tất cả bản ghi của plugin này?", isPresented: $clear, titleVisibility: .visible) {
+            Button("Xóa dữ liệu", role: .destructive) { do { try LocalPluginData.erase(flow.id); db = PluginDatabase() } catch { self.error = error.localizedDescription } }
+        }
+        .alert("Xóa bản ghi?", isPresented: Binding(get: { pendingRecord != nil }, set: { if !$0 { pendingRecord = nil } })) {
+            Button("Xóa", role: .destructive) { if let record = pendingRecord { do { var copy = db; copy.remove(collection: pendingCollection, id: record.id); try LocalPluginData.write(copy, id: flow.id); db = copy } catch { self.error = error.localizedDescription } }; pendingRecord = nil }
+            Button("Hủy", role: .cancel) { pendingRecord = nil }
+        } }
+    }
+    func refresh() { do { db = try LocalPluginData.read(flow.id) } catch { self.error = error.localizedDescription } }
+}
+
+struct GalleryEntry: Identifiable {
+    let id: UUID
+    let category: String
+    let workflow: Workflow
+    var package: PluginPackage {
+        var copy = workflow; copy.id = id
+        return PluginPackage(workflow: copy, author: "ViePN", revision: 1)
+    }
+}
+enum BuiltinGallery {
+    static let entries: [GalleryEntry] = {
+        var expense = Workflow(name: "Sổ chi tiêu", summary: "Lưu khoản chi và xem tổng theo dữ liệu trên máy.", steps: [.init(action: .dbAppend, value: "expenses"), .init(action: .dbSum, value: "expenses", extra: "amount"), .init(action: .prepend, value: "Tổng chi: "), .init(action: .append, value: " đ")])
+        expense.form = .init(title: "Khoản chi mới", buttonTitle: "Lưu khoản chi", fields: [.init(key:"amount", label:"Số tiền (VND)",kind:.number,required:true),.init(key:"category",label:"Danh mục",kind:.choice,defaultValue:"Ăn uống",options:["Ăn uống","Di chuyển","Mua sắm","Khác"]),.init(key:"note",label:"Ghi chú",kind:.multiline)])
+        expense.appearance = .init(theme:.jade,icon:.wallet,subtitle:"Ghi lại khoản chi hằng ngày",dashboard:.init(collection:"expenses",amountField:"amount",amountLabel:"Tổng chi (đ)"))
+        var journal = Workflow(name:"Nhật ký cảm xúc",summary:"Ghi lại cảm xúc và câu chuyện mỗi ngày, offline.",steps:[.init(action:.dbAppend,value:"journal"),.init(action:.dbCount,value:"journal"),.init(action:.prepend,value:"Số trang nhật ký: ")])
+        journal.form = .init(title:"Hôm nay của bạn",buttonTitle:"Lưu nhật ký",fields:[.init(key:"mood",label:"Cảm xúc",kind:.choice,defaultValue:"Bình yên",options:["Bình yên","Vui","Buồn","Mệt","Hy vọng"]),.init(key:"story",label:"Câu chuyện",kind:.multiline,required:true)])
+        journal.appearance = .init(theme:.rose,icon:.heart,subtitle:"Khoảnh khắc chỉ dành cho bạn",dashboard:.init(collection:"journal"))
+        var tasks = Workflow(name:"Sổ công việc",summary:"Lưu việc cần làm và mức ưu tiên. Xóa bản ghi khi không cần.",steps:[.init(action:.dbAppend,value:"tasks"),.init(action:.dbCount,value:"tasks"),.init(action:.prepend,value:"Công việc đã lưu: ")])
+        tasks.form = .init(title:"Việc mới",buttonTitle:"Thêm công việc",fields:[.init(key:"task",label:"Tên việc",kind:.text,required:true),.init(key:"priority",label:"Ưu tiên",kind:.choice,defaultValue:"Bình thường",options:["Bình thường","Cao","Khẩn"]),.init(key:"note",label:"Chi tiết",kind:.multiline)])
+        tasks.appearance = .init(theme:.ocean,icon:.checklist,subtitle:"Sắp xếp những việc quan trọng",dashboard:.init(collection:"tasks"))
+        var photo = Workflow(name:"Photo Quick Studio",summary:"Chọn ảnh, crop vuông và đóng dấu.",steps:[.init(action:.photoCropSquare),.init(action:.photoWatermark,value:"ViePN"),.init(action:.showResult)])
+        photo.appearance = .init(theme:.violet,icon:.camera,subtitle:"Ảnh đẹp chỉ qua vài thao tác")
+        var clean = Workflow(name:"Text Lab",summary:"Bỏ dấu, chuẩn hóa khoảng trắng, viết hoa.",steps:[.init(action:.normalizeWhitespace),.init(action:.removeDiacritics),.init(action:.uppercase)])
+        clean.appearance = .init(theme:.amber,icon:.bolt,subtitle:"Xử lý văn bản offline")
+        let definitions: [(String, String, Workflow)] = [
+            ("c5260874-bd29-4a25-99a5-4137aa1fa51d","Cá nhân",expense),
+            ("5de5d70c-65b0-46d0-b0e0-e95308eb350e","Cá nhân",journal),
+            ("7139c5ef-dbd9-4698-99d4-107a80532917","Năng suất",tasks),
+            ("5f20764c-e894-4660-9f04-5e50292a6fc3","Ảnh & video",photo),
+            ("3bc96e2d-1253-4f66-99df-d51ef397aa82","Năng suất",clean)
+        ]
+        return definitions.compactMap { item in UUID(uuidString:item.0).map { GalleryEntry(id:$0, category:item.1, workflow:item.2) } }
+    }()
+}
+struct PluginGallery: View {
+    @EnvironmentObject var store: FlowStore
+    @State private var category = "Tất cả"
+    @State private var search = ""
+    var body: some View {
+        ScrollView { VStack(alignment: .leading, spacing: 18) {
+            Text("Khám phá Mini Apps").font(.largeTitle.bold())
+            Text("Kho mẫu tích hợp, cài offline, không cần API key. Mỗi plugin sẽ được kiểm tra trước khi cài.").font(.subheadline).foregroundStyle(.secondary)
+            Picker("Danh mục", selection: $category) { ForEach(["Tất cả","Cá nhân","Năng suất","Ảnh & video"], id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu)
+            ForEach(BuiltinGallery.entries.filter { (category == "Tất cả" || category == $0.category) && (search.isEmpty || $0.workflow.name.localizedCaseInsensitiveContains(search)) }) { entry in
+                VStack(alignment: .leading, spacing: 10) {
+                    MiniAppHero(name: entry.workflow.name, appearance: entry.workflow.appearance ?? .init())
+                    Text(entry.workflow.summary).font(.subheadline).foregroundStyle(.secondary)
+                    let installed = store.flows.first { $0.plugin?.id == entry.id }
+                    Button {
+                        do { try store.preparePlugin(entry.package.encode()) } catch { store.error = error.localizedDescription }
+                    } label: { Label(installed == nil ? "Xem & cài đặt" : ((installed?.plugin?.revision ?? 0) < entry.package.revision ? "Xem cập nhật" : "Xem & cài lại"), systemImage: installed == nil ? "arrow.down.circle" : "checkmark.circle").frame(maxWidth: .infinity) }.buttonStyle(.bordered).disabled((installed?.plugin?.revision ?? 0) > entry.package.revision)
+                }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+            }
+        }.padding() }.navigationTitle("Plugin Store").searchable(text: $search)
+    }
+}
+struct SDKTextDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var content: String
+    init(content: String) { self.content = content }
+    init(configuration: ReadConfiguration) throws { content = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(content.utf8)) }
+}
+struct SDKExportView: View {
+    @State private var exporting = false
+    @State private var request = ""
+    @State private var error = ""
+    @State private var document = SDKTextDocument(content: "")
+    var prompt: String { PluginPackage.aiInstruction + "\n\nYêu cầu người dùng:\n" + request }
+    var body: some View {
+        Form {
+            Section("Tạo plugin bằng AI bên ngoài") {
+                TextField("Mô tả công cụ muốn tạo", text: $request, axis: .vertical).lineLimit(3...8)
+                Text("Bộ hướng dẫn gồm schema, toàn bộ hành động và yêu cầu của bạn. Không chứa API key hay dữ liệu plugin đã lưu.").font(.caption)
+                Button("Xuất hướng dẫn .txt") { document = SDKTextDocument(content: prompt); exporting = true }
+                Button("Sao chép prompt") { UIPasteboard.general.string = prompt }
+                ShareLink(item: prompt) { Label("Chia sẻ prompt", systemImage: "square.and.arrow.up") }
+            }
+            Section("Bước tiếp theo") { Text("Gửi file hướng dẫn vào AI trên máy tính, yêu cầu xuất .viepnplugin, chuyển file sang iPhone và nhập qua Thư viện. SDK đầy đủ (JSON schema và validator Python) có trong repository.") }
+            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+        }.navigationTitle("SDK Creator").fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"ViePN-AI-SDK-0.5.0") { result in if case .failure(let error) = result { self.error = error.localizedDescription } }
     }
 }

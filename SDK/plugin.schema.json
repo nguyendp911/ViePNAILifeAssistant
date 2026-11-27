@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ViePN Automation Plugin schemas 1 & 2 (app 0.4.0)",
+  "title": "ViePN Automation Plugin schemas 1, 2 & 3 (app 0.5.0)",
   "type": "object",
   "required": [
     "format",
@@ -17,7 +17,8 @@
     "schemaVersion": {
       "enum": [
         1,
-        2
+        2,
+        3
       ]
     },
     "pluginID": {
@@ -125,7 +126,12 @@
                   "aiText",
                   "callPlugin",
                   "jumpForward",
-                  "mapLines"
+                  "mapLines",
+                  "dbAppend",
+                  "dbList",
+                  "dbCount",
+                  "dbSum",
+                  "dbLatest"
                 ]
               },
               "value": {
@@ -233,6 +239,63 @@
               }
             }
           }
+        },
+        "appearance": {
+          "type": "object",
+          "required": [
+            "theme",
+            "icon"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "theme": {
+              "enum": [
+                "midnight",
+                "ocean",
+                "jade",
+                "rose",
+                "amber",
+                "violet"
+              ]
+            },
+            "icon": {
+              "enum": [
+                "bolt",
+                "wallet",
+                "notebook",
+                "checklist",
+                "camera",
+                "chart",
+                "heart",
+                "sparkles"
+              ]
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "dashboard": {
+              "type": "object",
+              "required": [
+                "collection"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "collection": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,32}$"
+                },
+                "amountField": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,32}$"
+                },
+                "amountLabel": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
@@ -253,7 +316,54 @@
       "then": {
         "properties": {
           "schemaVersion": {
-            "const": 2
+            "enum": [
+              2,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "workflow": {
+            "anyOf": [
+              {
+                "required": [
+                  "appearance"
+                ]
+              },
+              {
+                "properties": {
+                  "steps": {
+                    "contains": {
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "dbAppend",
+                            "dbList",
+                            "dbCount",
+                            "dbSum",
+                            "dbLatest"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "schemaVersion": {
+            "const": 3
           }
         }
       }

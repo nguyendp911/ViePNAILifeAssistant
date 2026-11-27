@@ -1,0 +1,58 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 3,
+  "pluginID": "5de5d70c-65b0-46d0-b0e0-e95308eb350e",
+  "revision": 1,
+  "author": "ViePN",
+  "workflow": {
+    "name": "Nhật ký cảm xúc",
+    "summary": "Ghi lại cảm xúc và câu chuyện mỗi ngày, offline.",
+    "appearance": {
+      "theme": "rose",
+      "icon": "heart",
+      "subtitle": "Khoảnh khắc chỉ dành cho bạn",
+      "dashboard": {
+        "collection": "journal"
+      }
+    },
+    "steps": [
+      {
+        "action": "dbAppend",
+        "value": "journal"
+      },
+      {
+        "action": "dbCount",
+        "value": "journal"
+      },
+      {
+        "action": "prepend",
+        "value": "Số trang nhật ký: "
+      }
+    ],
+    "form": {
+      "title": "Hôm nay của bạn",
+      "buttonTitle": "Lưu nhật ký",
+      "fields": [
+        {
+          "key": "mood",
+          "label": "Cảm xúc",
+          "kind": "choice",
+          "defaultValue": "Bình yên",
+          "options": [
+            "Bình yên",
+            "Vui",
+            "Buồn",
+            "Mệt",
+            "Hy vọng"
+          ]
+        },
+        {
+          "key": "story",
+          "label": "Câu chuyện",
+          "kind": "multiline",
+          "required": true
+        }
+      ]
+    }
+  }
+}

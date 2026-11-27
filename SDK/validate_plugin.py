@@ -22,21 +22,21 @@ def validate(raw):
         check(obj.keys() <= allowed, "Unknown keys: " + str(obj.keys() - allowed))
     fields = {"format", "schemaVersion", "pluginID", "revision", "author", "workflow"}
     keys(p, fields, fields)
-    check(p["format"] == "com.viepn.automation.plugin" and type(p["schemaVersion"]) is int and p["schemaVersion"] in (1, 2), "Unsupported plugin format/schema")
+    check(p["format"] == "com.viepn.automation.plugin" and type(p["schemaVersion"]) is int and p["schemaVersion"] in (1, 2, 3), "Unsupported plugin format/schema")
     valid_uuid(p["pluginID"])
     check(type(p["revision"]) is int and 1 <= p["revision"] <= 1_000_000, "Invalid revision")
     check(isinstance(p["author"], str) and len(p["author"]) <= 120, "Invalid author")
     w = p["workflow"]
-    keys(w, {"name", "steps"}, {"id", "name", "summary", "steps", "form"})
+    keys(w, {"name", "steps"}, {"id", "name", "summary", "steps", "form", "appearance"})
     if "id" in w: valid_uuid(w["id"])
     check(isinstance(w["name"], str) and bool(w["name"].strip()) and len(w["name"]) <= 120, "Invalid name")
     check(isinstance(w.get("summary", ""), str) and len(w.get("summary", "")) <= 2000, "Invalid summary")
     steps = w["steps"]
     check(isinstance(steps, list) and 1 <= len(steps) <= 50, "Need 1–50 steps")
     ids, approvals = set(), set()
-    minimum = "0.4.0" if p["schemaVersion"] == 2 else "0.2.0"
+    minimum = {1:"0.2.0",2:"0.4.0",3:"0.5.0"}[p["schemaVersion"]]
     if "form" in w:
-        check(p["schemaVersion"] == 2, "Form requires schema 2")
+        check(p["schemaVersion"] >= 2, "Form requires schema 2 or 3")
         f = w["form"]
         keys(f, {"title","fields"}, {"title","buttonTitle","fields"})
         check(isinstance(f["title"], str) and 1 <= len(f["title"]) <= 100, "Invalid form title")
@@ -64,6 +64,19 @@ def validate(raw):
             if default and kind=="number":
                 import math
                 check(math.isfinite(float(default)), "Invalid numeric default")
+    if "appearance" in w:
+        check(p["schemaVersion"] == 3, "Appearance requires schema 3")
+        a=w["appearance"]
+        keys(a,{"theme","icon"},{"theme","icon","subtitle","dashboard"})
+        check(a["theme"] in ("midnight","ocean","jade","rose","amber","violet"), "Invalid theme")
+        check(a["icon"] in ("bolt","wallet","notebook","checklist","camera","chart","heart","sparkles"), "Invalid icon")
+        check(isinstance(a.get("subtitle",""),str) and len(a.get("subtitle",""))<=180,"Invalid subtitle")
+        if "dashboard" in a:
+            d=a["dashboard"]
+            keys(d,{"collection"},{"collection","amountField","amountLabel"})
+            check(isinstance(d["collection"],str) and re.fullmatch(r"[A-Za-z0-9_]{1,32}",d["collection"]), "Invalid collection")
+            if "amountField" in d: check(isinstance(d["amountField"],str) and re.fullmatch(r"[A-Za-z0-9_]{1,32}",d["amountField"]), "Invalid amount field")
+            check(isinstance(d.get("amountLabel",""),str) and len(d.get("amountLabel",""))<=40,"Invalid amount label")
     for i, s in enumerate(steps):
         keys(s, {"action"}, {"id", "action", "value", "extra"})
         if "id" in s:
@@ -75,8 +88,13 @@ def validate(raw):
         check(isinstance(a, str) and a in CATALOG, f"Step {i+1}: unsupported action")
         v, e = s.get("value", ""), s.get("extra", "")
         check(all(isinstance(x, str) and len(x) <= 10000 for x in (v, e)), f"Step {i+1}: bad parameters")
-        if CATALOG[a]["minimumAppVersion"] == "0.4.0": minimum = "0.4.0"
+        if CATALOG[a]["minimumAppVersion"] == "0.5.0": minimum = "0.5.0"
+        elif CATALOG[a]["minimumAppVersion"] == "0.4.0" and minimum != "0.5.0": minimum = "0.4.0"
         elif minimum == "0.2.0" and (CATALOG[a]["minimumAppVersion"] == "0.3.0" or "{{var:" in v or "{{var:" in e): minimum = "0.3.0"
+        if a in ("dbAppend","dbList","dbCount","dbSum","dbLatest"):
+            check(p["schemaVersion"] == 3, "Database actions require schema 3")
+            check(re.fullmatch(r"[A-Za-z0-9_]{1,32}",v), f"Step {i+1}: invalid collection")
+            if a=="dbSum": check(re.fullmatch(r"[A-Za-z0-9_]{1,32}",e), f"Step {i+1}: invalid field")
         if a == "jumpForward": check(re.fullmatch(r"[0-9]+",v) is not None and 1 <= int(v) <= min(49,len(steps)-i-1), f"Step {i+1}: invalid jump")
         if a == "mapLines": check(v in ("trim","uppercase","lowercase","removeEmpty"), f"Step {i+1}: unsupported line action")
         if a == "callPlugin": valid_uuid(v)

@@ -1,0 +1,69 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 3,
+  "pluginID": "c5260874-bd29-4a25-99a5-4137aa1fa51d",
+  "revision": 1,
+  "author": "ViePN",
+  "workflow": {
+    "name": "Sổ chi tiêu",
+    "summary": "Lưu khoản chi và xem tổng theo dữ liệu trên máy.",
+    "appearance": {
+      "theme": "jade",
+      "icon": "wallet",
+      "subtitle": "Ghi lại khoản chi hằng ngày",
+      "dashboard": {
+        "collection": "expenses",
+        "amountField": "amount",
+        "amountLabel": "Tổng chi (đ)"
+      }
+    },
+    "steps": [
+      {
+        "action": "dbAppend",
+        "value": "expenses"
+      },
+      {
+        "action": "dbSum",
+        "value": "expenses",
+        "extra": "amount"
+      },
+      {
+        "action": "prepend",
+        "value": "Tổng chi: "
+      },
+      {
+        "action": "append",
+        "value": " đ"
+      }
+    ],
+    "form": {
+      "title": "Khoản chi mới",
+      "buttonTitle": "Lưu khoản chi",
+      "fields": [
+        {
+          "key": "amount",
+          "label": "Số tiền (VND)",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "key": "category",
+          "label": "Danh mục",
+          "kind": "choice",
+          "defaultValue": "Ăn uống",
+          "options": [
+            "Ăn uống",
+            "Di chuyển",
+            "Mua sắm",
+            "Khác"
+          ]
+        },
+        {
+          "key": "note",
+          "label": "Ghi chú",
+          "kind": "multiline"
+        }
+      ]
+    }
+  }
+}

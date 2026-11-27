@@ -1,0 +1,61 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 3,
+  "pluginID": "7139c5ef-dbd9-4698-99d4-107a80532917",
+  "revision": 1,
+  "author": "ViePN",
+  "workflow": {
+    "name": "Sổ công việc",
+    "summary": "Lưu việc cần làm và mức ưu tiên.",
+    "appearance": {
+      "theme": "ocean",
+      "icon": "checklist",
+      "subtitle": "Sắp xếp những việc quan trọng",
+      "dashboard": {
+        "collection": "tasks"
+      }
+    },
+    "steps": [
+      {
+        "action": "dbAppend",
+        "value": "tasks"
+      },
+      {
+        "action": "dbCount",
+        "value": "tasks"
+      },
+      {
+        "action": "prepend",
+        "value": "Công việc đã lưu: "
+      }
+    ],
+    "form": {
+      "title": "Việc mới",
+      "buttonTitle": "Thêm công việc",
+      "fields": [
+        {
+          "key": "task",
+          "label": "Tên việc",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "priority",
+          "label": "Ưu tiên",
+          "kind": "choice",
+          "defaultValue": "Bình thường",
+          "options": [
+            "Bình thường",
+            "Cao",
+            "Khẩn"
+          ]
+        },
+        {
+          "key": "note",
+          "label": "Chi tiết",
+          "kind": "multiline"
+        }
+      ]
+    }
+  }
+}

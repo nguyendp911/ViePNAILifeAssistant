@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "appVersion": "0.4.0",
+  "appVersion": "0.5.0",
   "actions": [
     {
       "id": "text",
@@ -514,6 +514,51 @@
       "valueParameter": true,
       "extraParameter": false,
       "requiresApproval": false
+    },
+    {
+      "id": "dbAppend",
+      "title": "Lưu bản ghi",
+      "description": "value: collection; lưu JSON object string values, giữ đầu ra.",
+      "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "dbList",
+      "title": "Đọc bản ghi",
+      "description": "value: collection; trả JSON array id, createdAt, fields.",
+      "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "dbCount",
+      "title": "Đếm bản ghi",
+      "description": "value: collection; trả số bản ghi.",
+      "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "dbSum",
+      "title": "Tổng giá trị",
+      "description": "value: collection; extra: key trường số; trả tổng hữu hạn.",
+      "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": true
+    },
+    {
+      "id": "dbLatest",
+      "title": "Bản ghi mới nhất",
+      "description": "value: collection; trả JSON object fields hoặc lỗi nếu rỗng.",
+      "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
     }
   ]
 }

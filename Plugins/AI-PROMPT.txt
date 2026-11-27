@@ -1,6 +1,6 @@
-Tạo file .viepnplugin UTF-8 JSON cho ViePN Shortcuts AI v0.4.0, không markdown trong file. Ví dụ:
+Tạo file .viepnplugin UTF-8 JSON cho ViePN Shortcuts AI v0.5.0, không markdown trong file. Ví dụ:
 {"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"48098f7b-c80b-4baf-a9ec-15e71eec12b9","revision":1,"author":"AI","workflow":{"name":"Làm sạch","summary":"Chuẩn hóa văn bản","steps":[{"action":"normalizeWhitespace"},{"action":"uppercase"},{"action":"showResult"}]}}
-Sinh UUID mới cho plugin mới; giữ UUID và tăng revision khi cập nhật. Tối đa 50 bước, file 2 MB, tên 120 ký tự, mô tả 2000, tham số 10000. Không lồng metadata plugin. Không chứa code thực thi hoặc bí mật. Không bịa hành động hay URL. Nếu không thực hiện được với 57 hành động hỗ trợ, giải thích rõ.
+Sinh UUID mới cho plugin mới; giữ UUID và tăng revision khi cập nhật. Tối đa 50 bước, file 2 MB, tên 120 ký tự, mô tả 2000, tham số 10000. Không lồng metadata plugin. Không chứa code thực thi hoặc bí mật. Không bịa hành động hay URL. Nếu không thực hiện được với 62 hành động hỗ trợ, giải thích rõ.
 Mỗi bước nhận chuỗi kết quả của bước trước. {{input}} chèn đầu ra hiện tại; {{var:name}} chèn biến đã lưu. Tên biến chữ ASCII/số/_ tối đa 32 ký tự. Biến cục bộ từng lần chạy. Điều kiện extra là số nguyên 1–49, không vượt số bước phía sau. Không nhảy lùi, không lặp tác vụ. HTTPS/clipboard cần xác nhận.
 Danh mục:
 text: Thay đầu ra bằng value.
@@ -65,3 +65,11 @@ callPlugin: value: UUID plugin đã cài, thuần dữ liệu, không gọi lồ
 jumpForward: value: số bước phía trước 1–49, không vượt số còn lại.
 mapLines: value: trim, uppercase, lowercase, removeEmpty; tối đa 1000 dòng.
 Dynamic UI: schemaVersion=2 bắt buộc khi workflow.form hiện diện. form ví dụ: {"title":"Tạo lời chào","buttonTitle":"Tạo nội dung","fields":[{"key":"name","label":"Tên","kind":"text","required":true},{"key":"style","label":"Lời chào","kind":"choice","options":["Xin chào","Chào bạn"],"defaultValue":"Xin chào"},{"key":"message","label":"Nội dung bổ sung","kind":"multiline","defaultValue":"Chúc một ngày vui vẻ!"}]}. Đầu vào là JSON object string values; dùng jsonPath hoặc lưu/đọc biến. Form không chạy mã và không mở mạng tự động. File action chỉ trên tệp người dùng chọn hoặc file vừa tạo; tệp đầu ra chia sẻ qua app. Ảnh xử lý tối đa cạnh 4096, video đầu vào tối đa 100 MB/60 phút (trim/audio). Không được tự đặt đường dẫn ngoài sandbox. AI cần xác nhận và API key riêng. callPlugin cần UUID chính xác của plugin thuần dữ liệu đã cài; không gọi lồng.
+
+MINI APP schema 3 bắt buộc cho appearance hoặc db action, có thể có form. appearance: {"theme":"jade","icon":"wallet","subtitle":"Quản lý chi tiêu","dashboard":{"collection":"expenses","amountField":"amount","amountLabel":"Tổng chi"}}. Theme midnight/ocean/jade/rose/amber/violet; icon bolt/wallet/notebook/checklist/camera/chart/heart/sparkles. Dashboard số lượng, tổng tùy chọn, chart 7 bản ghi gần nhất không âm. Không code động.
+dbAppend: value: collection; lưu JSON object string values, giữ đầu ra.
+dbList: value: collection; trả JSON array id, createdAt, fields.
+dbCount: value: collection; trả số bản ghi.
+dbSum: value: collection; extra: key trường số; trả tổng hữu hạn.
+dbLatest: value: collection; trả JSON object fields hoặc lỗi nếu rỗng.
+DB riêng từng plugin; collection/key ASCII chữ số _ 1–32; 500 bản ghi tổng, 16 collection, 800 KB. JSON object 1–32 string fields, mỗi value tối đa 8000 byte. dbSum bỏ qua trường thiếu, lỗi nếu giá trị có mặt không phải số hữu hạn. Tác vụ DB xác nhận riêng. Không chứa dữ liệu thật, mật khẩu hay API key. Xem SDK/examples/expense-miniapp.viepnplugin. Cập nhật giữ ID và tăng revision, dữ liệu cũ được giữ.
