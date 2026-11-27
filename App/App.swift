@@ -3,6 +3,9 @@ import UIKit
 import UniformTypeIdentifiers
 import Security
 import AppIntents
+import Vision
+import ImageIO
+import AVFoundation
 
 @main struct ViePNApp: App {
     @StateObject private var store = FlowStore()
@@ -78,6 +81,7 @@ struct PluginReview: View {
     var existing: Workflow? { store.flows.first { $0.plugin?.id == package.pluginID || $0.id == package.pluginID } }
     var body: some View { NavigationStack { List {
         Section("Thông tin plugin") { Text(package.workflow.name).font(.title2.bold()); Text(package.workflow.summary); LabeledContent("Phiên bản", value: String(package.revision)); LabeledContent("Tác giả (tự khai)", value: package.author.isEmpty ? "Không rõ" : package.author); Text("Nguồn chưa được xác minh. File không tự chạy khi cài.").foregroundStyle(.secondary) }
+        if let form = package.workflow.form { Section("Giao diện plugin") { Text(form.title); ForEach(form.fields) { field in LabeledContent(field.label, value: field.kind.rawValue) } } }
         Section("Quyền khi thực thi") { if package.permissions.isEmpty { Text("Không có hành động cần xác nhận.") }; ForEach(package.permissions, id: \.self) { Label($0.title, systemImage: "lock.shield") }; Text("Quyền được xác định từ các bước thực tế; cài plugin không cấp quyền tự động.").font(.caption) }
         Section("Toàn bộ hành động") { ForEach(package.workflow.steps) { step in VStack(alignment: .leading) { Text(step.action.title).font(.headline); if !step.value.isEmpty { Text(step.value).textSelection(.enabled) }; if !step.extra.isEmpty { Text(step.extra).textSelection(.enabled) } } } }
         if let existing { Section("Cập nhật") { Text("Thay thế ‘\(existing.name)’ và các chỉnh sửa cục bộ. Phiên bản hiện tại: \(existing.plugin?.revision ?? 1).") } }
@@ -110,12 +114,14 @@ struct LibraryView: View {
     @State private var exporting = false
     @State private var exportDocument: PluginDocument?
     @State private var exportName = "ViePN-Plugin"
+    @State private var urlImport = false
     var filtered: [Workflow] { store.flows.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) } }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) { Label("VIEPN / AUTOMATION", systemImage: "bolt.horizontal.circle").font(.caption.monospaced()).foregroundStyle(accent); Text("Mọi việc,\nmột chạm.").font(.system(size: 38, weight: .bold, design: .rounded)); Text("\(store.flows.count) quy trình trong thư viện").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).padding(24).background(.linearGradient(colors: [Color.blue.opacity(0.28), Color.indigo.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 28))
                 Button { importing = true } label: { Label("Thêm plugin từ file", systemImage: "shippingbox.and.arrow.backward").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { urlImport = true } label: { Label("Nhập plugin từ URL HTTPS", systemImage: "link").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
                 TextField("Tìm phím tắt", text: $search).textFieldStyle(.roundedBorder)
                 ForEach(filtered) { flow in
                     VStack(alignment: .leading, spacing: 12) {
@@ -127,6 +133,7 @@ struct LibraryView: View {
             }.padding()
         }.navigationTitle("Phím tắt").toolbar { ToolbarItemGroup(placement: .topBarTrailing) { Button {importing = true} label: {Image(systemName: "square.and.arrow.down")}; Button {editing = Workflow(name: "Phím tắt mới", steps: [.init(action: .text)])} label: {Image(systemName: "plus.circle.fill")} } }
         .sheet(item: $editing) { EditorView(flow: $0) {store.save($0)} }
+        .sheet(isPresented: $urlImport) { URLPluginView { data in urlImport = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { do { try store.preparePlugin(data) } catch { store.error = error.localizedDescription } } } }
         .sheet(item: $running) { RunnerView(flow: $0) }
         .confirmationDialog("Xóa phím tắt?", isPresented: Binding(get: {deleting != nil}, set: {if !$0 {deleting = nil}}), titleVisibility: .visible) { Button("Xóa", role: .destructive) {if let flow = deleting {store.remove(flow.id)}; deleting = nil} }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.viepnPlugin, .json, .plainText]) { result in do {
@@ -143,6 +150,8 @@ struct EditorView: View {
     var onSave: (Workflow) -> Void
     @State private var error = ""
     @State private var showRepair = false
+    @State private var optimized: Workflow?
+    @State private var showForm = false
     var body: some View {
         NavigationStack { List {
             Section("Thông tin") { TextField("Tên", text: $flow.name); TextField("Mô tả", text: $flow.summary, axis: .vertical) }
@@ -156,10 +165,18 @@ struct EditorView: View {
                 NavigationLink { WorkflowMap(flow: $flow) } label: { Label("Sơ đồ workflow", systemImage: "point.3.connected.trianglepath.dotted") }
                 NavigationLink { DiagnosticsView(flow: flow) } label: { Label("Kiểm tra & mô phỏng offline", systemImage: "checkmark.shield") }
                 Button { showRepair = true } label: { Label("AI đề xuất sửa workflow", systemImage: "wand.and.stars") }
+                Button { showForm = true } label: { Label("Thiết kế biểu mẫu plugin", systemImage: "rectangle.and.pencil.and.ellipsis") }
+                Button { do { optimized = try WorkflowOptimizer.proposal(flow) } catch { self.error = error.localizedDescription } } label: { Label("Tối ưu các bước trùng lặp", systemImage: "bolt.badge.checkmark") }
+                if let optimized {
+                    Text("Đề xuất: \(flow.steps.count) → \(optimized.steps.count) bước").font(.caption)
+                    Button("Áp dụng đề xuất") { flow = optimized; self.optimized = nil }
+                }
             }
             Section {Text("{{input}} chèn đầu ra trước; {{var:name}} chèn biến đã lưu. Các điều kiện bỏ qua bước khi sai. Biểu tượng khóa yêu cầu xác nhận.").font(.caption).foregroundStyle(.secondary)}
         }.navigationTitle("Workflow Studio").toolbar { ToolbarItem(placement: .cancellationAction) {Button("Hủy") {dismiss()}}; ToolbarItem(placement: .primaryAction) {Button("Lưu") {do {try flow.validate(); onSave(flow); dismiss()} catch {self.error = error.localizedDescription}}}; ToolbarItem(placement: .bottomBar) {EditButton()} }
         .sheet(isPresented: $showRepair) { RepairView(original: flow) { updated in flow = updated } }
+        .sheet(isPresented: $showForm) { FormDesigner(form: flow.form) { form in flow.form = form } }
+        .onChange(of: flow.steps) { _, _ in optimized = nil }
         .alert("Kiểm tra phím tắt", isPresented: Binding(get: {!error.isEmpty}, set: {if !$0 {error = ""}})) {Button("OK") {error = ""}} message: {Text(error)} }
     }
 }
@@ -204,7 +221,7 @@ struct SettingsView: View {
         } header: {Text("AI Provider")} footer: {Text("Chỉ sử dụng endpoint tin cậy: API key và prompt sẽ được gửi tới URL này. API có thể phát sinh phí riêng. Đổi model nếu nhà cung cấp ngừng hỗ trợ model mặc định.")}
         Section("Tích hợp iOS") {ShortcutsLink(); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
         Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; ShareLink(item: PluginPackage.aiInstruction) { Label("Chia sẻ hướng dẫn cho AI", systemImage: "square.and.arrow.up") } }
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.3.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.4.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -218,27 +235,75 @@ struct RunnerView: View {
     @State private var approval = false
     @State private var approvalText = ""
     @State private var decision: CheckedContinuation<Bool, Never>?
+    @State private var values: [String: String] = [:]
+    @State private var selectedFile: URL?
+    @State private var outputFile: URL?
+    @State private var selectingFile = false
+    @State private var workspace = UUID()
+    @AppStorage("endpoint") private var endpoint = "https://api.openai.com/v1/chat/completions"
+    @AppStorage("model") private var model = "gpt-4.1-mini"
     var body: some View {NavigationStack {Form {
-        Section("Đầu vào") {TextField("Văn bản hoặc URL", text: $input, axis: .vertical).lineLimit(3...8)}
+        if let form = flow.form {
+            Section(form.title) {
+                ForEach(form.fields) { field in DynamicFieldView(field: field, value: Binding(get: { values[field.key] ?? "" }, set: { values[field.key] = $0 })) }
+            }.disabled(running)
+        } else {
+            Section("Đầu vào") {TextField("Văn bản hoặc URL", text: $input, axis: .vertical).lineLimit(3...8).disabled(running)}
+        }
+        if flow.steps.contains(where: { $0.action.usesFile }) {
+            Section("Tệp đầu vào") {
+                Button { selectingFile = true } label: { Label(selectedFile?.lastPathComponent ?? "Chọn ảnh, video hoặc tệp từ Files", systemImage: "folder") }.disabled(running)
+                Text("Chỉ đọc bản sao tệp được bạn chọn. Tệp gốc không thay đổi.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
         Section("Các bước") {ForEach(flow.steps) {step in Label(step.action.title, systemImage: step.action.needsApproval ? "lock.shield" : "checkmark.circle")}}
-        Section {Button(running ? "Đang chạy…" : "Chạy ngay") {start()}.disabled(running); if running {Button("Dừng", role: .cancel) {stop()}}}
+        Section {Button(running ? "Đang chạy…" : (flow.form?.buttonTitle ?? "Chạy ngay")) {start()}.disabled(running); if running {Button("Dừng", role: .cancel) {stop()}}}
         if let result {Section("Kết quả") {Text(result.output).textSelection(.enabled); ShareLink(item: result.output); ForEach(result.trace) {trace in HStack {Text(trace.action.title); Spacer(); Text("\(trace.size) B").foregroundStyle(.secondary)}}}}
+        if let outputFile { Section("Tệp đầu ra") { Text(outputFile.lastPathComponent); ShareLink(item: outputFile) { Label("Lưu hoặc chia sẻ tệp", systemImage: "square.and.arrow.up") } } }
         if !error.isEmpty {Section("Lỗi") {Text(error).foregroundStyle(.orange)}}
     }.navigationTitle(flow.name).toolbar {ToolbarItem(placement: .cancellationAction) {Button("Đóng") {stop(); dismiss()}}}
     .alert("Cho phép hành động?", isPresented: $approval) {Button("Cho phép") {resolve(true)}; Button("Từ chối", role: .cancel) {resolve(false)}} message: {Text(approvalText)}
+    .onAppear { if values.isEmpty { values = flow.form?.initialValues() ?? [:] } }
+    .fileImporter(isPresented: $selectingFile, allowedContentTypes: [.item]) { selection in do { selectedFile = try PluginFiles.importCopy(selection.get(), workspace: workspace); outputFile = nil } catch { self.error = error.localizedDescription } }
     .onDisappear {stop()}}
     }
     @MainActor func resolve(_ value: Bool) {let pending = decision; decision = nil; approval = false; pending?.resume(returning: value)}
     @MainActor func stop() {task?.cancel(); resolve(false)}
     @MainActor func confirm(_ message: String) async -> Bool {if Task.isCancelled {return false}; return await withCheckedContinuation {continuation in decision = continuation; approvalText = message; approval = true}}
-    @MainActor func start() {running = true; error = ""; result = nil; task = Task {defer {running = false}; do {result = try await Engine().run(flow, input: input) { action, value, current in
-        let detail = [.openURL, .httpGet].contains(action) ? "\n\(value)" : ""
+    @MainActor func start() {
+        let runInput: String
+        do { runInput = try flow.form?.encodeInput(values) ?? input } catch { self.error = error.localizedDescription; return }
+        running = true; error = ""; result = nil; outputFile = nil
+        let runEndpoint = endpoint; let runModel = model
+        task = Task {defer {running = false}; do {result = try await Engine().run(flow, input: runInput) { action, value, current in
+        var detail = [.openURL, .httpGet].contains(action) ? "\n\(value)" : ""
+        if action == .videoTrim { detail += "\nKhoảng cắt: \(value)" }
+        if action == .aiText { detail = "\nGửi chỉ dẫn và \(current.utf8.count) byte văn bản tới \(runEndpoint). Có thể phát sinh phí API.\nChỉ dẫn: \(value.prefix(200))" }
+        if action.usesFile { detail = "\nTệp: \((outputFile ?? selectedFile)?.lastPathComponent ?? "Chưa chọn")" }
+        if action == .callPlugin { detail = "\nUUID plugin: \(value)" }
         guard await confirm(action.title + detail) else {throw FlowError.denied}; try Task.checkCancellation()
         switch action {
         case .clipboardRead: return UIPasteboard.general.string ?? ""
         case .clipboardWrite: UIPasteboard.general.string = current; return current
         case .openURL: let url = try Engine.safeURL(value); guard await UIApplication.shared.open(url) else {throw FlowError.invalid("Không mở được URL.")}; return current
         case .httpGet: let data = try await Network.request(URLRequest(url: try Engine.safeURL(value), timeoutInterval: 25)); guard let text = String(data: data, encoding: .utf8) else {throw FlowError.invalid("Phản hồi không phải UTF-8.")}; return text
+        case .aiText:
+            return try await AIService.processText(instruction: value, input: current, endpoint: runEndpoint, model: runModel, key: Vault.read(runEndpoint))
+        case .callPlugin:
+            guard let id = UUID(uuidString: value) else { throw FlowError.invalid("UUID plugin không hợp lệ.") }
+            let library = try JSONDecoder().decode([Workflow].self, from: Data(contentsOf: FlowStore.file))
+            let matches = library.filter { ($0.plugin?.id ?? $0.id) == id }
+            guard matches.count == 1, let child = matches.first, child.id != flow.id, child.form == nil, !child.steps.contains(where: { $0.action.needsApproval }) else { throw FlowError.invalid("Chỉ gọi một plugin xử lý thuần, không biểu mẫu, không tác vụ bên ngoài hoặc gọi lồng.") }
+            let childResult = try await Engine().run(child, input: current) { _,_,_ in throw FlowError.denied }
+            return childResult.output
+        case .fileWriteText:
+            let url = try PluginFiles.write(Data(current.utf8), name: value.isEmpty ? "result.txt" : value, workspace: workspace)
+            outputFile = url; return current
+        case .fileReadText, .fileInfo, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim:
+            guard let source = outputFile ?? selectedFile else { throw FlowError.invalid("Hãy chọn tệp trước khi chạy.") }
+            let media = try await PluginFiles.perform(action, source: source, value: value, workspace: workspace)
+            if let url = media.file { outputFile = url }
+            return media.text
         default: throw FlowError.unsupported
         }
     }} catch {self.error = error.localizedDescription}}}
@@ -383,7 +448,7 @@ struct ActionCatalogView: View {
     @State private var search = ""
     var body: some View {
         List {
-            Section { Text("\(Action.allCases.count) hành động hỗ trợ. Plugin cũ schema 1 tiếp tục chạy; plugin dùng hành động mới cần app 0.3.0 trở lên.").font(.caption) }
+            Section { Text("\(Action.allCases.count) hành động hỗ trợ. Plugin cũ schema 1 tiếp tục chạy; biểu mẫu dùng schema 2; plugin dùng hành động mới cần phiên bản tương ứng (0.3.0 hoặc 0.4.0).").font(.caption) }
             ForEach(Action.allCases.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.rawValue.localizedCaseInsensitiveContains(search) }, id: \.self) { action in
                 VStack(alignment: .leading, spacing: 4) {
                     Label(action.title, systemImage: action.needsApproval ? "lock.shield" : "bolt.circle").font(.headline)
@@ -393,5 +458,225 @@ struct ActionCatalogView: View {
                 }
             }
         }.searchable(text: $search, prompt: "Tìm hành động").navigationTitle("Action Library")
+    }
+}
+
+
+struct URLPluginView: View {
+    @Environment(\.dismiss) private var dismiss
+    let onData: (Data) -> Void
+    @State private var address = ""
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        NavigationStack { Form {
+            Section("Nguồn plugin") {
+                TextField("https://…/plugin.viepnplugin", text: $address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                Text("Chỉ nhập URL HTTPS bạn tin cậy. File tải về không tự chạy; phải xem trước và xác nhận cài. Không gửi API key.").font(.caption)
+                Button("Tải và kiểm tra plugin") { load() }.disabled(busy || address.isEmpty)
+                if busy { ProgressView() }
+                if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+            }
+        }.navigationTitle("Plugin từ URL").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() }.disabled(busy) } } }
+    }
+    func load() {
+        busy = true; error = ""; let source = address
+        Task {
+            defer { busy = false }
+            do {
+                let data = try await Network.request(URLRequest(url: try Engine.safeURL(source), timeoutInterval: 30), limit: PluginPackage.maximumBytes)
+                _ = try PluginPackage.decode(data); onData(data)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct DynamicFieldView: View {
+    let field: FormField
+    @Binding var value: String
+    var body: some View {
+        switch field.kind {
+        case .text: TextField(field.label, text: $value)
+        case .multiline: VStack(alignment: .leading) { Text(field.label).font(.caption); TextField(field.label, text: $value, axis: .vertical).lineLimit(3...8) }
+        case .number: TextField(field.label, text: $value).keyboardType(.numbersAndPunctuation)
+        case .toggle: Toggle(field.label, isOn: Binding(get: { value == "true" }, set: { value = $0 ? "true" : "false" }))
+        case .choice: Picker(field.label, selection: $value) { ForEach(field.options ?? [], id: \.self) { Text($0).tag($0) } }
+        }
+    }
+}
+struct FormDesigner: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: PluginForm
+    @State private var error = ""
+    let apply: (PluginForm?) -> Void
+    init(form: PluginForm?, apply: @escaping (PluginForm?) -> Void) {
+        _draft = State(initialValue: form ?? PluginForm(title: "Thông tin", buttonTitle: "Chạy", fields: [.init(key: "message", label: "Nội dung", kind: .multiline)]))
+        self.apply = apply
+    }
+    var body: some View {
+        NavigationStack { List {
+            Section("Tiêu đề") { TextField("Tiêu đề", text: $draft.title); TextField("Nút thực thi", text: Binding(get: { draft.buttonTitle ?? "" }, set: { draft.buttonTitle = $0 })) }
+            Section("Các trường") {
+                ForEach(draft.fields.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("Key (ASCII)", text: $draft.fields[i].key).textInputAutocapitalization(.never)
+                        TextField("Nhãn", text: $draft.fields[i].label)
+                        Picker("Kiểu", selection: $draft.fields[i].kind) { ForEach(FieldKind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                        Toggle("Bắt buộc", isOn: Binding(get: { draft.fields[i].required ?? false }, set: { draft.fields[i].required = $0 }))
+                        if draft.fields[i].kind == .choice {
+                            TextField("Lựa chọn, cách nhau bằng dấu |", text: Binding(get: { draft.fields[i].options?.joined(separator: "|") ?? "" }, set: { draft.fields[i].options = $0.components(separatedBy: "|") }))
+                        }
+                        TextField("Mặc định", text: Binding(get: { draft.fields[i].defaultValue ?? "" }, set: { draft.fields[i].defaultValue = $0.isEmpty ? nil : $0 }))
+                    }
+                }.onDelete { draft.fields.remove(atOffsets: $0) }
+                Button("Thêm trường") { draft.fields.append(.init(key: "field_" + UUID().uuidString.prefix(8).lowercased(), label: "Trường mới")) }.disabled(draft.fields.count >= 12)
+            }
+            Section { Text("Đầu vào workflow là JSON gồm key và giá trị dạng chuỗi. Dùng jsonPath để đọc trường.").font(.caption); Button("Bỏ biểu mẫu", role: .destructive) { apply(nil); dismiss() } }
+            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+        }.navigationTitle("Form Designer").toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Áp dụng") {
+                do {
+                    for i in draft.fields.indices { if draft.fields[i].kind != .choice { draft.fields[i].options = nil } }
+                    try draft.validate(); apply(draft); dismiss()
+                } catch { self.error = error.localizedDescription }
+            } }
+        } }
+    }
+}
+
+extension AIService {
+    static func processText(instruction: String, input: String, endpoint: String, model: String, key: String) async throws -> String {
+        guard !key.isEmpty, !model.isEmpty, !instruction.isEmpty else { throw FlowError.invalid("Thiếu AI key, model hoặc chỉ dẫn.") }
+        guard input.utf8.count + instruction.utf8.count <= 60_000 else { throw FlowError.invalid("Dữ liệu AI tối đa 60 KB.") }
+        var req = URLRequest(url: try Engine.safeURL(endpoint), timeoutInterval: 60)
+        req.httpMethod = "POST"; req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["model":model,"messages":[["role":"system","content":"Process the supplied text according to the user instruction. Return only text; do not execute tools."],["role":"user","content":"Chỉ dẫn:\n\(instruction)\nDữ liệu:\n\(input)"]]])
+        let response = try JSONDecoder().decode(Response.self, from: await Network.request(req, limit: 300_000))
+        guard let output = response.choices.first?.message.content else { throw FlowError.invalid("AI không trả nội dung.") }
+        return output
+    }
+}
+
+enum PluginFiles {
+    static let maxFile = 100_000_000
+    struct Output { let text: String; let file: URL? }
+    static func directory(_ workspace: UUID) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ViePN-" + workspace.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+    static func destination(_ name: String, workspace: UUID) throws -> URL {
+        guard !name.isEmpty, name.utf8.count <= 120, name != ".", name != "..", !name.contains("/"), !name.contains("\\"), !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw FlowError.invalid("Tên tệp không hợp lệ.") }
+        let subdir = try directory(workspace).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: true)
+        return subdir.appendingPathComponent(name)
+    }
+    static func check(_ url: URL, limit: Int = maxFile) throws {
+        let v = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
+        guard v.isRegularFile == true, v.isSymbolicLink != true, let size = v.fileSize, size <= limit else { throw FlowError.invalid("Tệp không hợp lệ hoặc vượt giới hạn \(limit / 1_000_000) MB.") }
+    }
+    static func importCopy(_ url: URL, workspace: UUID) throws -> URL {
+        let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
+        try check(url); let dest = try destination(url.lastPathComponent, workspace: workspace)
+        try FileManager.default.copyItem(at: url, to: dest); try check(dest); return dest
+    }
+    static func write(_ data: Data, name: String, workspace: UUID) throws -> URL {
+        guard data.count <= maxFile else { throw FlowError.invalid("Tệp đầu ra quá lớn.") }
+        let dest = try destination(name, workspace: workspace); try data.write(to: dest, options: [.atomic, .completeFileProtection]); return dest
+    }
+    static func imageSource(_ url: URL) throws -> CGImageSource {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw FlowError.invalid("Không đọc được ảnh.") }; return source
+    }
+    static func image(_ source: CGImageSource, maximum: Int = 4096) throws -> UIImage {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maximum] as [CFString: Any]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw FlowError.invalid("Không giải mã được ảnh.") }
+        return UIImage(cgImage: cg, scale: 1, orientation: .up)
+    }
+    @MainActor static func imageOutput(_ image: UIImage, format: String = "jpeg", workspace: UUID) throws -> Output {
+        guard let data = format == "png" ? image.pngData() : image.jpegData(compressionQuality: 0.9) else { throw FlowError.invalid("Không mã hóa được ảnh.") }
+        let file = try write(data, name: format == "png" ? "photo.png" : "photo.jpg", workspace: workspace)
+        return Output(text: "Đã tạo \(file.lastPathComponent)", file: file)
+    }
+    static func seconds(_ value: String) throws -> Double {
+        guard let x = Double(value), x.isFinite, x >= 0, x <= 86_400 else { throw FlowError.invalid("Thời điểm giây không hợp lệ.") }; return x
+    }
+    @MainActor static func perform(_ action: Action, source: URL, value: String, workspace: UUID) async throws -> Output {
+        try check(source)
+        switch action {
+        case .fileReadText:
+            try check(source, limit: 1_000_000); guard let text = String(data: try Data(contentsOf: source), encoding: .utf8) else { throw FlowError.invalid("Tệp không phải UTF-8.") }; return .init(text: text, file: nil)
+        case .fileInfo:
+            let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            let info: [String: Any] = ["name":source.lastPathComponent,"bytes":size,"extension":source.pathExtension]
+            return .init(text: String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self), file: nil)
+        case .fileRenameCopy:
+            let dest = try destination(value, workspace: workspace); try FileManager.default.copyItem(at: source, to: dest); return .init(text: dest.lastPathComponent, file: dest)
+        case .photoMetadata:
+            let image = try imageSource(source)
+            let props = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any] ?? [:]
+            var info: [String: Any] = ["format":CGImageSourceGetType(image).map { $0 as String } ?? "unknown"]
+            for (k, name) in [(kCGImagePropertyPixelWidth,"width"),(kCGImagePropertyPixelHeight,"height"),(kCGImagePropertyOrientation,"orientation")] { if let x = props[k] as? NSNumber { info[name] = x } }
+            if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any], let date = exif[kCGImagePropertyExifDateTimeOriginal] as? String { info["dateTimeOriginal"] = date }
+            return .init(text: String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self), file: nil)
+        case .photoOCR:
+            let img = try image(imageSource(source)); guard let cg = img.cgImage else { throw FlowError.invalid("Ảnh không hợp lệ.") }
+            let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate; request.usesLanguageCorrection = true
+            let supported = (try? request.supportedRecognitionLanguages()) ?? []
+            let languages = ["vi-VN","en-US"].filter { supported.contains($0) }; if !languages.isEmpty { request.recognitionLanguages = languages }
+            try VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
+            return .init(text: (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"), file: nil)
+        case .photoResize:
+            guard let pixels = Int(value), (64...4096).contains(pixels) else { throw FlowError.invalid("Cạnh lớn nhất 64–4096 pixel.") }
+            return try imageOutput(image(imageSource(source), maximum: pixels), workspace: workspace)
+        case .photoCropSquare:
+            let img = try image(imageSource(source)); guard let cg = img.cgImage else { throw FlowError.invalid("Ảnh không hợp lệ.") }
+            let side = min(cg.width,cg.height)
+            guard let crop = cg.cropping(to: CGRect(x: CGFloat(cg.width-side)/2, y: CGFloat(cg.height-side)/2, width: CGFloat(side), height: CGFloat(side))) else { throw FlowError.invalid("Không cắt được ảnh.") }
+            return try imageOutput(UIImage(cgImage: crop), workspace: workspace)
+        case .photoWatermark:
+            guard !value.isEmpty, value.count <= 120 else { throw FlowError.invalid("Watermark cần 1–120 ký tự.") }
+            let img = try image(imageSource(source)); let size = img.size
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1
+            let output = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                img.draw(in: CGRect(origin: .zero, size: size))
+                let font = UIFont.boldSystemFont(ofSize: max(12,min(size.width,size.height)*0.045))
+                let attrs: [NSAttributedString.Key: Any] = [.font:font,.foregroundColor:UIColor.white,.strokeColor:UIColor.black,.strokeWidth:-3]
+                let bounds = CGRect(x: size.width*0.05,y: size.height*0.82,width: size.width*0.9,height: size.height*0.15)
+                (value as NSString).draw(in: bounds, withAttributes: attrs)
+            }
+            return try imageOutput(output, workspace: workspace)
+        case .photoConvert:
+            let f = value.lowercased(); guard ["jpeg","png"].contains(f) else { throw FlowError.invalid("Chọn jpeg hoặc png.") }
+            return try imageOutput(image(imageSource(source)), format: f, workspace: workspace)
+        case .videoThumbnail:
+            let asset = AVURLAsset(url: source); let duration = (try await asset.load(.duration)).seconds
+            let t = try seconds(value.isEmpty ? "0" : value); guard duration.isFinite, t < duration else { throw FlowError.invalid("Thời điểm nằm ngoài video.") }
+            let generator = AVAssetImageGenerator(asset: asset); generator.appliesPreferredTrackTransform = true; generator.maximumSize = CGSize(width: 1920,height:1920)
+            let cg = (try await generator.image(at: CMTime(seconds:t,preferredTimescale:600))).image
+            return try imageOutput(UIImage(cgImage: cg), workspace: workspace)
+        case .videoAudio, .videoTrim:
+            let asset = AVURLAsset(url: source)
+            let duration = (try await asset.load(.duration)).seconds
+            guard duration.isFinite, duration > 0, duration <= 3600 else { throw FlowError.invalid("Video cần có thời lượng tối đa 60 phút.") }
+            let audio = action == .videoAudio
+            let preset = audio ? AVAssetExportPresetAppleM4A : AVAssetExportPresetHighestQuality
+            guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw FlowError.invalid("Không hỗ trợ định dạng video.") }
+            let dest = try destination(audio ? "audio.m4a" : "video.mp4", workspace: workspace)
+            session.outputURL = dest; session.outputFileType = audio ? .m4a : .mp4
+            if !audio {
+                let range = try JSONDecoder().decode([String].self, from: Data(value.utf8))
+                guard range.count == 2 else { throw FlowError.invalid("Cần thời điểm đầu và cuối.") }
+                let start = try seconds(range[0]); let end = try seconds(range[1])
+                guard end > start, end <= duration else { throw FlowError.invalid("Khoảng cắt không hợp lệ.") }
+                session.timeRange = CMTimeRange(start: CMTime(seconds:start,preferredTimescale:600), end: CMTime(seconds:end,preferredTimescale:600))
+            }
+            session.fileLengthLimit = Int64(maxFile)
+            await withTaskCancellationHandler(operation: { await withCheckedContinuation { (continuation: CheckedContinuation<Void,Never>) in session.exportAsynchronously { continuation.resume() } } }, onCancel: { session.cancelExport() })
+            try Task.checkCancellation()
+            guard session.status == .completed else { throw session.error ?? FlowError.invalid("Xuất video/âm thanh thất bại.") }
+            try check(dest); return .init(text: "Đã tạo \(dest.lastPathComponent)", file: dest)
+        default: throw FlowError.unsupported
+        }
     }
 }

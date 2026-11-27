@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "appVersion": "0.3.0",
+  "appVersion": "0.4.0",
   "actions": [
     {
       "id": "text",
@@ -359,6 +359,159 @@
       "description": "Sinh UUID ngẫu nhiên.",
       "minimumAppVersion": "0.3.0",
       "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "fileReadText",
+      "title": "Đọc tệp văn bản",
+      "description": "Đọc UTF-8 từ tệp được chọn, tối đa 1 MB.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "fileInfo",
+      "title": "Thông tin tệp",
+      "description": "JSON tên, bytes, extension.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "fileWriteText",
+      "title": "Tạo tệp văn bản",
+      "description": "value: tên tệp; lưu đầu ra UTF-8.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "fileRenameCopy",
+      "title": "Đổi tên bản sao",
+      "description": "value: tên mới; không sửa bản gốc.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoResize",
+      "title": "Đổi kích thước ảnh",
+      "description": "value: cạnh dài tối đa 64–4096; JPEG.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoCropSquare",
+      "title": "Cắt ảnh vuông",
+      "description": "Cắt giữa, JPEG.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoWatermark",
+      "title": "Đóng dấu ảnh",
+      "description": "value: watermark 1–120 ký tự; JPEG.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoConvert",
+      "title": "Chuyển đổi ảnh",
+      "description": "value: jpeg hoặc png.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoOCR",
+      "title": "Nhận dạng chữ",
+      "description": "Apple Vision, trả văn bản.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "photoMetadata",
+      "title": "Thông tin ảnh",
+      "description": "JSON kích thước, định dạng, orientation, ngày EXIF nếu có.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "videoThumbnail",
+      "title": "Ảnh đại diện video",
+      "description": "value: số giây; JPEG.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "videoAudio",
+      "title": "Trích âm thanh",
+      "description": "M4A.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "videoTrim",
+      "title": "Cắt video",
+      "description": "value: giây bắt đầu; extra: giây kết thúc; MP4.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": true
+    },
+    {
+      "id": "aiText",
+      "title": "Xử lý văn bản bằng AI",
+      "description": "value: chỉ dẫn; gửi văn bản hiện tại tới AI đã cấu hình.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "callPlugin",
+      "title": "Gọi plugin khác",
+      "description": "value: UUID plugin đã cài, thuần dữ liệu, không gọi lồng/biểu mẫu.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "jumpForward",
+      "title": "Bỏ qua bước",
+      "description": "value: số bước phía trước 1–49, không vượt số còn lại.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "mapLines",
+      "title": "Xử lý từng dòng",
+      "description": "value: trim, uppercase, lowercase, removeEmpty; tối đa 1000 dòng.",
+      "minimumAppVersion": "0.4.0",
+      "valueParameter": true,
       "extraParameter": false,
       "requiresApproval": false
     }

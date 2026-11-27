@@ -22,19 +22,48 @@ def validate(raw):
         check(obj.keys() <= allowed, "Unknown keys: " + str(obj.keys() - allowed))
     fields = {"format", "schemaVersion", "pluginID", "revision", "author", "workflow"}
     keys(p, fields, fields)
-    check(p["format"] == "com.viepn.automation.plugin" and type(p["schemaVersion"]) is int and p["schemaVersion"] == 1, "Unsupported plugin format/schema")
+    check(p["format"] == "com.viepn.automation.plugin" and type(p["schemaVersion"]) is int and p["schemaVersion"] in (1, 2), "Unsupported plugin format/schema")
     valid_uuid(p["pluginID"])
     check(type(p["revision"]) is int and 1 <= p["revision"] <= 1_000_000, "Invalid revision")
     check(isinstance(p["author"], str) and len(p["author"]) <= 120, "Invalid author")
     w = p["workflow"]
-    keys(w, {"name", "steps"}, {"id", "name", "summary", "steps"})
+    keys(w, {"name", "steps"}, {"id", "name", "summary", "steps", "form"})
     if "id" in w: valid_uuid(w["id"])
     check(isinstance(w["name"], str) and bool(w["name"].strip()) and len(w["name"]) <= 120, "Invalid name")
     check(isinstance(w.get("summary", ""), str) and len(w.get("summary", "")) <= 2000, "Invalid summary")
     steps = w["steps"]
     check(isinstance(steps, list) and 1 <= len(steps) <= 50, "Need 1–50 steps")
     ids, approvals = set(), set()
-    minimum = "0.2.0"
+    minimum = "0.4.0" if p["schemaVersion"] == 2 else "0.2.0"
+    if "form" in w:
+        check(p["schemaVersion"] == 2, "Form requires schema 2")
+        f = w["form"]
+        keys(f, {"title","fields"}, {"title","buttonTitle","fields"})
+        check(isinstance(f["title"], str) and 1 <= len(f["title"]) <= 100, "Invalid form title")
+        check(isinstance(f.get("buttonTitle",""), str) and len(f.get("buttonTitle","")) <= 40, "Invalid button title")
+        check(isinstance(f["fields"], list) and 1 <= len(f["fields"]) <= 12, "Need 1–12 fields")
+        names = set()
+        for field in f["fields"]:
+            keys(field, {"key","label","kind"}, {"key","label","kind","defaultValue","options","required"})
+            key = field["key"]
+            check(isinstance(key,str) and re.fullmatch(r"[A-Za-z0-9_]{1,32}",key) and key not in names, "Invalid/duplicate form key")
+            names.add(key)
+            check(isinstance(field["label"],str) and bool(field["label"].strip()) and len(field["label"]) <= 80, "Invalid field label")
+            kind = field["kind"]
+            check(kind in ("text","multiline","number","toggle","choice"), "Invalid field kind")
+            check(type(field.get("required",False)) is bool, "required must be boolean")
+            default = field.get("defaultValue","")
+            check(isinstance(default,str) and len(default)<=2000, "Invalid default")
+            if kind=="choice":
+                options=field.get("options")
+                check(isinstance(options,list) and 1<=len(options)<=20 and all(isinstance(x,str) and 1<=len(x)<=80 for x in options) and len(set(options))==len(options), "Invalid options")
+                check("defaultValue" not in field or default in options, "Invalid choice default")
+            else:
+                check("options" not in field, "Only choice supports options")
+            if default and kind=="toggle": check(default in ("true","false"), "Invalid toggle default")
+            if default and kind=="number":
+                import math
+                check(math.isfinite(float(default)), "Invalid numeric default")
     for i, s in enumerate(steps):
         keys(s, {"action"}, {"id", "action", "value", "extra"})
         if "id" in s:
@@ -46,7 +75,11 @@ def validate(raw):
         check(isinstance(a, str) and a in CATALOG, f"Step {i+1}: unsupported action")
         v, e = s.get("value", ""), s.get("extra", "")
         check(all(isinstance(x, str) and len(x) <= 10000 for x in (v, e)), f"Step {i+1}: bad parameters")
-        if CATALOG[a]["minimumAppVersion"] == "0.3.0" or "{{var:" in v or "{{var:" in e: minimum = "0.3.0"
+        if CATALOG[a]["minimumAppVersion"] == "0.4.0": minimum = "0.4.0"
+        elif minimum == "0.2.0" and (CATALOG[a]["minimumAppVersion"] == "0.3.0" or "{{var:" in v or "{{var:" in e): minimum = "0.3.0"
+        if a == "jumpForward": check(re.fullmatch(r"[0-9]+",v) is not None and 1 <= int(v) <= min(49,len(steps)-i-1), f"Step {i+1}: invalid jump")
+        if a == "mapLines": check(v in ("trim","uppercase","lowercase","removeEmpty"), f"Step {i+1}: unsupported line action")
+        if a == "callPlugin": valid_uuid(v)
         if CATALOG[a]["requiresApproval"]: approvals.add(a)
         if a in ("replace", "splitJoin"): check(bool(v), f"Step {i+1}: empty separator/search")
         if a in ("setVariable", "getVariable"): check(re.fullmatch(r"[A-Za-z0-9_]{1,32}", v) is not None, f"Step {i+1}: invalid variable")

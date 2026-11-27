@@ -1,6 +1,6 @@
-Tạo file .viepnplugin UTF-8 JSON cho ViePN Shortcuts AI v0.3.0, không markdown trong file. Ví dụ:
+Tạo file .viepnplugin UTF-8 JSON cho ViePN Shortcuts AI v0.4.0, không markdown trong file. Ví dụ:
 {"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"48098f7b-c80b-4baf-a9ec-15e71eec12b9","revision":1,"author":"AI","workflow":{"name":"Làm sạch","summary":"Chuẩn hóa văn bản","steps":[{"action":"normalizeWhitespace"},{"action":"uppercase"},{"action":"showResult"}]}}
-Sinh UUID mới cho plugin mới; giữ UUID và tăng revision khi cập nhật. Tối đa 50 bước, file 2 MB, tên 120 ký tự, mô tả 2000, tham số 10000. Không lồng metadata plugin. Không chứa code thực thi hoặc bí mật. Không bịa hành động hay URL. Nếu không thực hiện được với 40 hành động hỗ trợ, giải thích rõ.
+Sinh UUID mới cho plugin mới; giữ UUID và tăng revision khi cập nhật. Tối đa 50 bước, file 2 MB, tên 120 ký tự, mô tả 2000, tham số 10000. Không lồng metadata plugin. Không chứa code thực thi hoặc bí mật. Không bịa hành động hay URL. Nếu không thực hiện được với 57 hành động hỗ trợ, giải thích rõ.
 Mỗi bước nhận chuỗi kết quả của bước trước. {{input}} chèn đầu ra hiện tại; {{var:name}} chèn biến đã lưu. Tên biến chữ ASCII/số/_ tối đa 32 ký tự. Biến cục bộ từng lần chạy. Điều kiện extra là số nguyên 1–49, không vượt số bước phía sau. Không nhảy lùi, không lặp tác vụ. HTTPS/clipboard cần xác nhận.
 Danh mục:
 text: Thay đầu ra bằng value.
@@ -45,3 +45,23 @@ ifEqualsSkip: Nếu khác value, bỏ qua extra bước tiếp theo.
 uuid: Sinh UUID ngẫu nhiên.
 Chạy python SDK/validate_plugin.py file.viepnplugin trước khi nhập iOS nếu có SDK.
 Yêu cầu của tôi: [điền yêu cầu ở đây]
+
+Hành động mới:
+fileReadText: Đọc UTF-8 từ tệp được chọn, tối đa 1 MB.
+fileInfo: JSON tên, bytes, extension.
+fileWriteText: value: tên tệp; lưu đầu ra UTF-8.
+fileRenameCopy: value: tên mới; không sửa bản gốc.
+photoResize: value: cạnh dài tối đa 64–4096; JPEG.
+photoCropSquare: Cắt giữa, JPEG.
+photoWatermark: value: watermark 1–120 ký tự; JPEG.
+photoConvert: value: jpeg hoặc png.
+photoOCR: Apple Vision, trả văn bản.
+photoMetadata: JSON kích thước, định dạng, orientation, ngày EXIF nếu có.
+videoThumbnail: value: số giây; JPEG.
+videoAudio: M4A.
+videoTrim: value: giây bắt đầu; extra: giây kết thúc; MP4.
+aiText: value: chỉ dẫn; gửi văn bản hiện tại tới AI đã cấu hình.
+callPlugin: value: UUID plugin đã cài, thuần dữ liệu, không gọi lồng/biểu mẫu.
+jumpForward: value: số bước phía trước 1–49, không vượt số còn lại.
+mapLines: value: trim, uppercase, lowercase, removeEmpty; tối đa 1000 dòng.
+Dynamic UI: schemaVersion=2 bắt buộc khi workflow.form hiện diện. form ví dụ: {"title":"Tạo lời chào","buttonTitle":"Tạo nội dung","fields":[{"key":"name","label":"Tên","kind":"text","required":true},{"key":"style","label":"Lời chào","kind":"choice","options":["Xin chào","Chào bạn"],"defaultValue":"Xin chào"},{"key":"message","label":"Nội dung bổ sung","kind":"multiline","defaultValue":"Chúc một ngày vui vẻ!"}]}. Đầu vào là JSON object string values; dùng jsonPath hoặc lưu/đọc biến. Form không chạy mã và không mở mạng tự động. File action chỉ trên tệp người dùng chọn hoặc file vừa tạo; tệp đầu ra chia sẻ qua app. Ảnh xử lý tối đa cạnh 4096, video đầu vào tối đa 100 MB/60 phút (trim/audio). Không được tự đặt đường dẫn ngoài sandbox. AI cần xác nhận và API key riêng. callPlugin cần UUID chính xác của plugin thuần dữ liệu đã cài; không gọi lồng.

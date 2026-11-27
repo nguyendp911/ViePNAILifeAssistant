@@ -114,3 +114,67 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(value, "{{input}}")
     }
 }
+
+
+final class PluginStudio4Tests: XCTestCase {
+    func testFormRoundTripAndInput() throws {
+        var flow = Workflow(name:"Form",steps:[.init(action:.jsonPath,value:"message")])
+        flow.form = PluginForm(title:"Input",fields:[.init(key:"message",label:"Message",kind:.text,required:true),.init(key:"enabled",label:"Enabled",kind:.toggle)])
+        let p = PluginPackage(workflow:flow)
+        XCTAssertEqual(p.schemaVersion,2)
+        let decoded = try PluginPackage.decode(p.encode())
+        let input = try XCTUnwrap(decoded.workflow.form).encodeInput(["message":"hello","enabled":"true"])
+        XCTAssertEqual(try JSONDecoder().decode([String:String].self,from:Data(input.utf8))["message"],"hello")
+        XCTAssertThrowsError(try decoded.workflow.form?.encodeInput(["message":"","enabled":"true"]))
+    }
+    func testDuplicateFormKeys() {
+        let f = PluginForm(title:"Input",fields:[.init(key:"a",label:"A"),.init(key:"a",label:"B")])
+        XCTAssertThrowsError(try f.validate())
+    }
+    func testSchemaOneRejectsForm() throws {
+        var flow = Workflow(name:"Form",steps:[.init(action:.showResult)])
+        flow.form = .init(title:"Input",fields:[.init(key:"a",label:"A")])
+        let data = try PluginPackage(workflow:flow).encode()
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any]); obj["schemaVersion"] = 1
+        XCTAssertThrowsError(try PluginPackage.decode(JSONSerialization.data(withJSONObject:obj)))
+    }
+    func testIfElse() async throws {
+        let flow = Workflow(name:"If",steps:[.init(action:.ifEqualsSkip,value:"yes",extra:"2"),.init(action:.text,value:"Y"),.init(action:.jumpForward,value:"1"),.init(action:.text,value:"N"),.init(action:.showResult)])
+        let yes = try await WorkflowDiagnostics.simulate(flow,input:"yes")
+        let no = try await WorkflowDiagnostics.simulate(flow,input:"no")
+        XCTAssertEqual(yes.output,"Y"); XCTAssertEqual(no.output,"N")
+    }
+    func testMapLines() async throws {
+        let flow = Workflow(name:"Map",steps:[.init(action:.mapLines,value:"trim"),.init(action:.mapLines,value:"removeEmpty")])
+        let result = try await WorkflowDiagnostics.simulate(flow,input:" A \n \n B ")
+        XCTAssertEqual(result.output,"A\nB")
+    }
+    func testOptimizer() throws {
+        let flow = Workflow(name:"Opt",steps:[.init(action:.trim),.init(action:.trim),.init(action:.uppercase)])
+        XCTAssertEqual(try WorkflowOptimizer.proposal(flow).steps.count,2)
+        let branch = Workflow(name:"Branch",steps:[.init(action:.ifEqualsSkip,value:"x",extra:"1"),.init(action:.trim),.init(action:.trim)])
+        XCTAssertEqual(try WorkflowOptimizer.proposal(branch).steps.count,3)
+    }
+    func testVideoRangeTransport() async throws {
+        let flow = Workflow(name:"Video",steps:[.init(action:.videoTrim,value:"1",extra:"3")])
+        let result = try await Engine().run(flow) { action,value,_ in
+            XCTAssertEqual(action,.videoTrim)
+            XCTAssertEqual(try JSONDecoder().decode([String].self,from:Data(value.utf8)),["1","3"])
+            return "done"
+        }
+        XCTAssertEqual(result.output,"done")
+    }
+    func testMediaSimulationBlocked() async {
+        do { _ = try await WorkflowDiagnostics.simulate(.init(name:"OCR",steps:[.init(action:.photoOCR)]),input:""); XCTFail("Should stop before photo access") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("Mô phỏng dừng")) }
+    }
+    func testPluginCallRejectsInvalidID() {
+        XCTAssertThrowsError(try Workflow(name:"Call",steps:[.init(action:.callPlugin,value:"invalid")]).validate())
+    }
+    func testSDKExamples() throws {
+        let root = URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let examples = try FileManager.default.contentsOfDirectory(at:root.appendingPathComponent("SDK/examples"),includingPropertiesForKeys:nil).filter{$0.pathExtension=="viepnplugin"}
+        XCTAssertGreaterThanOrEqual(examples.count,6)
+        for url in examples { _ = try PluginPackage.decode(Data(contentsOf:url)) }
+    }
+}

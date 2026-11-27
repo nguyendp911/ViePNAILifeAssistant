@@ -1,11 +1,11 @@
-# ViePN Shortcuts AI — 0.3.0 Studio & SDK
+# ViePN Shortcuts AI — 0.4.0 Dynamic Plugin Studio
 
 Ứng dụng tự động hóa native iOS bằng SwiftUI, thay thế dự án ViePN AI Life Assistant trên nhánh main.
 
 ## Build và ký
 - iOS 17+, Xcode; mở ViePNShortcutsAI.xcodeproj.
 - Bundle ID chính giữ nguyên **com.viepn.ailife** (Debug và Release).
-- Build number 50 tiếp nối 49 của app cũ; marketing version 0.3.0 là phiên bản sản phẩm mới.
+- Build number 51 tiếp nối 50 của app cũ; marketing version 0.4.0 là phiên bản sản phẩm mới.
 - Chọn Apple Team và provisioning profile thích hợp trong Signing & Capabilities. Không có chứng chỉ hoặc API key trong repo.
 - Bản này không có Share Extension riêng, nên không cần đăng ký App ID extension mới. Không sửa App ID cũ trên Apple Developer.
 - Chưa kiểm chứng build iOS, Simulator hoặc ký 7 ngày. IPA unsigned cần ký trước khi cài. Sao lưu dữ liệu app cũ trước khi cài đè; không có tính năng chuyển dữ liệu AI Life.
@@ -13,7 +13,7 @@
 ## Tạo và thực thi workflow
 - AI Studio: mô tả bằng tiếng Việt, chọn OpenAI hoặc Gemini-compatible API và model; key lưu Keychain theo endpoint. API tính phí riêng.
 - AI sinh JSON có cấu trúc; xem trước, chỉnh sửa, kiểm tra rồi lưu. Không tự động thực thi.
-- 40 hành động, gồm biến và điều kiện bỏ qua bước, 5 mẫu có sẵn. Mỗi bước nhận đầu ra bước trước; {{input}} thay thế đầu ra đó.
+- 57 hành động, gồm biến, điều kiện, form, media và AI, 5 mẫu có sẵn. Mỗi bước nhận đầu ra bước trước; {{input}} thay thế đầu ra đó.
 - Xác nhận riêng cho clipboard, mở URL, HTTP. HTTPS, giới hạn dữ liệu và không tự theo redirect.
 - App Intents mở ứng dụng và chạy quy trình xử lý dữ liệu thuần; các tác vụ nhạy cảm cần mở app. Chưa xác minh discovery trên iOS.
 
@@ -25,7 +25,7 @@
 - Ba plugin mẫu trong Plugins/. Nhập và chạy không cần API key nếu các hành động được hỗ trợ.
 
 ## Kiểm thử
-- Chạy swift test tại thư mục gốc (24 unit tests).
+- Chạy swift test tại thư mục gốc (34 unit tests).
 - Chạy swiftc -frontend -parse App/App.swift Sources/WorkflowCore/Core.swift để kiểm tra cú pháp.
 - Chưa kiểm chứng API thực, SwiftUI/App Intents với iOS SDK hoặc file association trên iPhone.
 
@@ -38,3 +38,10 @@ Chưa có vòng lặp tác vụ, đồ thị node tự do, đa phương tiện, 
 - Sơ đồ workflow dạng dọc, sắp xếp bằng nút di chuyển, kiểm tra cấu trúc và mô phỏng không có tác vụ ngoại vi.
 - AI Repair gửi workflow sau xác nhận, xem bản đề xuất trước khi áp dụng vào editor. Lưu riêng sau khi duyệt. Không gửi dữ liệu đầu vào chạy thử. API cần key thật.
 - Không đổi Bundle ID, không thêm extension. Phiên bản mới chưa được kiểm chứng build iOS.
+
+## V0.4.0
+- Dynamic UI: plugin form schema 2 với 5 loại trường native và Form Designer, dữ liệu JSON. Schema 1 vẫn tương thích.
+- File/media: UTF-8, metadata tệp, bản sao đổi tên, JPEG/PNG, resize, crop, watermark, OCR, metadata ảnh, thumbnail, cắt video, M4A. Chọn file từ Files; file đầu ra tạm và chia sẻ; không sửa tệp gốc. Ảnh tái mã hóa có thể mất metadata.
+- AI action dùng provider/model đã cấu hình, xác nhận trước gửi. Gọi plugin thuần dữ liệu bằng UUID, không gọi lồng. Nhập plugin HTTPS với preview và xác nhận. Không tự cập nhật.
+- Logic if/else qua jumpForward và mapLines giới hạn 1000 dòng. Optimizer đề xuất xóa bước thuần trùng liên tiếp, không sửa workflow có nhảy bước. AI Repair cũ vẫn hỗ trợ sửa theo yêu cầu.
+- Chưa có vòng lặp hành động tổng quát, ZIP/unzip, marketplace, graph editor tự do, Photos library integration, hoặc iOS background automation. Build và chạy iPhone chưa xác minh.

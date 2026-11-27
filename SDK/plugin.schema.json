@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ViePN Automation Plugin schema 1 (app 0.3.0)",
+  "title": "ViePN Automation Plugin schemas 1 & 2 (app 0.4.0)",
   "type": "object",
   "required": [
     "format",
@@ -15,7 +15,10 @@
       "const": "com.viepn.automation.plugin"
     },
     "schemaVersion": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "pluginID": {
       "type": "string",
@@ -105,7 +108,24 @@
                   "getVariable",
                   "ifContainsSkip",
                   "ifEqualsSkip",
-                  "uuid"
+                  "uuid",
+                  "fileReadText",
+                  "fileInfo",
+                  "fileWriteText",
+                  "fileRenameCopy",
+                  "photoResize",
+                  "photoCropSquare",
+                  "photoWatermark",
+                  "photoConvert",
+                  "photoOCR",
+                  "photoMetadata",
+                  "videoThumbnail",
+                  "videoAudio",
+                  "videoTrim",
+                  "aiText",
+                  "callPlugin",
+                  "jumpForward",
+                  "mapLines"
                 ]
               },
               "value": {
@@ -119,10 +139,124 @@
             },
             "additionalProperties": false
           }
+        },
+        "form": {
+          "type": "object",
+          "required": [
+            "title",
+            "fields"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "buttonTitle": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "label",
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]{1,32}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "kind": {
+                    "enum": [
+                      "text",
+                      "multiline",
+                      "number",
+                      "toggle",
+                      "choice"
+                    ]
+                  },
+                  "defaultValue": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "options": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "const": "choice"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "options"
+                      ]
+                    },
+                    "else": {
+                      "not": {
+                        "required": [
+                          "options"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "workflow": {
+            "required": [
+              "form"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          }
+        }
+      }
+    }
+  ]
 }

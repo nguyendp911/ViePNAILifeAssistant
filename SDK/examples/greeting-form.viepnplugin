@@ -1,0 +1,80 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 2,
+  "pluginID": "a5b7dc2c-4cd9-420d-a34e-0728fc7488b1",
+  "revision": 1,
+  "author": "ViePN SDK",
+  "workflow": {
+    "name": "Lời chào cá nhân",
+    "summary": "Biểu mẫu native, không dùng mạng.",
+    "form": {
+      "title": "Tạo lời chào",
+      "buttonTitle": "Tạo nội dung",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Tên",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "style",
+          "label": "Lời chào",
+          "kind": "choice",
+          "options": [
+            "Xin chào",
+            "Chào bạn"
+          ],
+          "defaultValue": "Xin chào"
+        },
+        {
+          "key": "message",
+          "label": "Nội dung bổ sung",
+          "kind": "multiline",
+          "defaultValue": "Chúc một ngày vui vẻ!"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "action": "setVariable",
+        "value": "form"
+      },
+      {
+        "action": "jsonPath",
+        "value": "style"
+      },
+      {
+        "action": "setVariable",
+        "value": "style"
+      },
+      {
+        "action": "getVariable",
+        "value": "form"
+      },
+      {
+        "action": "jsonPath",
+        "value": "name"
+      },
+      {
+        "action": "setVariable",
+        "value": "name"
+      },
+      {
+        "action": "getVariable",
+        "value": "form"
+      },
+      {
+        "action": "jsonPath",
+        "value": "message"
+      },
+      {
+        "action": "prepend",
+        "value": "{{var:style}} {{var:name}}! "
+      },
+      {
+        "action": "showResult"
+      }
+    ]
+  }
+}

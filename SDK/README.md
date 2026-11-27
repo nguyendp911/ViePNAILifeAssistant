@@ -1,4 +1,4 @@
-# ViePN Plugin SDK 0.3.0
+# ViePN Plugin SDK 0.4.0
 
 Dành cho AI bên ngoài và lập trình viên. Plugin là JSON khai báo; không chạy Python, JS hoặc Swift tải từ file.
 
@@ -11,3 +11,9 @@ Schema: SDK/plugin.schema.json; danh mục action: SDK/actions.json. Validator k
 
 ## Luồng dữ liệu
 Mỗi action nhận đầu ra chuỗi từ bước trước. {{input}} và {{var:name}} là tham số chèn, không đánh giá mã. setVariable lưu đầu ra, getVariable đọc; biến chỉ tồn tại trong lần chạy. ifContainsSkip/ifEqualsSkip bỏ qua extra bước kế tiếp khi điều kiện sai, không nhảy lùi. Khi sắp xếp lại bước phải kiểm tra lại số bước bỏ qua. repeatText lặp văn bản, không lặp hành động. Giới hạn 50 bước, 1 MB đầu ra và bộ nhớ biến, 2 MB file. Clipboard, mạng, mở URL luôn yêu cầu xác nhận. Mô phỏng không thực hiện tác vụ bên ngoài.
+
+## Schema 2 và media
+- Schema 1 vẫn dùng được; workflow.form phải dùng schema 2. App 0.4.0 mới hỗ trợ schema 2. Xem examples/greeting-form.viepnplugin. 5 kiểu trường: text, multiline, number, toggle, choice; 1–12 trường. Form tạo JSON giá trị chuỗi.
+- Tệp do người dùng chọn, copy vào thư mục tạm. Media sử dụng file đầu ra mới nhất nếu có. File gốc không sửa. Có thể chia sẻ file cuối trong Runner; không tự lưu vào Photos. Resize/crop/watermark/convert tái mã hóa ảnh, không giữ mọi EXIF.
+- jumpForward hỗ trợ if/else bằng nhảy tới trước; mapLines chỉ lặp thao tác văn bản có giới hạn. callPlugin chỉ gọi plugin thuần không có form, không lồng.
+- Tất cả tác vụ file/media/AI/callPlugin cần xác nhận; không thực hiện trong mô phỏng offline. Không có ZIP/unzip, vòng lặp tùy ý hay marketplace từ xa.

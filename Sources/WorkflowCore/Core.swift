@@ -6,6 +6,7 @@ import FoundationNetworking
 public enum Action: String, Codable, CaseIterable, Sendable {
     case text, append, replace, uppercase, lowercase, trim, date, count, base64, decodeBase64, jsonValue, contains, clipboardRead, clipboardWrite, openURL, httpGet, showResult
     case prepend, titlecase, removeDiacritics, normalizeWhitespace, wordCount, lineCount, reverseText, uniqueLines, sortLines, urlEncode, urlDecode, jsonPretty, jsonPath, splitJoin, addNumber, multiplyNumber, roundNumber, repeatText, setVariable, getVariable, ifContainsSkip, ifEqualsSkip, uuid
+    case fileReadText, fileInfo, fileWriteText, fileRenameCopy, photoResize, photoCropSquare, photoWatermark, photoConvert, photoOCR, photoMetadata, videoThumbnail, videoAudio, videoTrim, aiText, callPlugin, jumpForward, mapLines
     public var title: String {
         switch self {
         case .text: return "Văn bản"
@@ -48,9 +49,28 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .ifContainsSkip: return "Nếu chứa văn bản"
         case .ifEqualsSkip: return "Nếu bằng văn bản"
         case .uuid: return "Tạo UUID"
+        case .fileReadText: return "Đọc tệp văn bản"
+        case .fileInfo: return "Thông tin tệp"
+        case .fileWriteText: return "Tạo tệp văn bản"
+        case .fileRenameCopy: return "Đổi tên bản sao"
+        case .photoResize: return "Đổi kích thước ảnh"
+        case .photoCropSquare: return "Cắt ảnh vuông"
+        case .photoWatermark: return "Đóng dấu ảnh"
+        case .photoConvert: return "Chuyển đổi ảnh"
+        case .photoOCR: return "Nhận dạng chữ trong ảnh"
+        case .photoMetadata: return "Thông tin ảnh"
+        case .videoThumbnail: return "Ảnh đại diện video"
+        case .videoAudio: return "Trích âm thanh"
+        case .videoTrim: return "Cắt video"
+        case .aiText: return "Xử lý văn bản bằng AI"
+        case .callPlugin: return "Gọi plugin khác"
+        case .jumpForward: return "Bỏ qua bước"
+        case .mapLines: return "Xử lý từng dòng"
         }
     }
-    public var needsApproval: Bool { [.clipboardRead, .clipboardWrite, .openURL, .httpGet].contains(self) }
+    public var needsApproval: Bool { [.clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin].contains(self) }
+    public var usesFile: Bool { [.fileReadText, .fileInfo, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim].contains(self) }
+    public var makesFile: Bool { [.fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .videoThumbnail, .videoAudio, .videoTrim].contains(self) }
     public var parameterLabel: String? {
         switch self {
         case .text, .append: return "Nội dung"
@@ -70,6 +90,17 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .getVariable: return "Tên biến"
         case .ifContainsSkip: return "Chuỗi cần chứa"
         case .ifEqualsSkip: return "Giá trị so sánh"
+        case .fileWriteText: return "Tên tệp, ví dụ note.txt"
+        case .fileRenameCopy: return "Tên tệp mới"
+        case .photoResize: return "Chiều dài cạnh lớn nhất (64–4096)"
+        case .photoWatermark: return "Nội dung dấu"
+        case .photoConvert: return "jpeg hoặc png"
+        case .videoThumbnail: return "Thời điểm giây (0 trở lên)"
+        case .videoTrim: return "Giây bắt đầu"
+        case .aiText: return "Chỉ dẫn AI"
+        case .callPlugin: return "UUID plugin"
+        case .jumpForward: return "Số bước bỏ qua"
+        case .mapLines: return "trim, uppercase, lowercase hoặc removeEmpty"
         default: return nil
         }
     }
@@ -77,6 +108,7 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         switch self {
         case .replace: return "Thay bằng"
         case .splitJoin: return "Dấu phân cách mới"
+        case .videoTrim: return "Giây kết thúc"
         case .ifContainsSkip, .ifEqualsSkip: return "Số bước bỏ qua khi sai"
         default: return nil
         }
@@ -97,14 +129,64 @@ public struct Step: Codable, Identifiable, Equatable, Sendable {
         extra = try c.decodeIfPresent(String.self, forKey: .extra) ?? ""
     }
 }
+public enum FieldKind: String, Codable, CaseIterable, Sendable { case text, multiline, number, toggle, choice }
+public struct FormField: Codable, Identifiable, Equatable, Sendable {
+    public var key: String
+    public var label: String
+    public var kind: FieldKind
+    public var defaultValue: String?
+    public var options: [String]?
+    public var required: Bool?
+    public var id: String { key }
+    public init(key: String, label: String, kind: FieldKind = .text, defaultValue: String? = nil, options: [String]? = nil, required: Bool? = nil) {
+        self.key = key; self.label = label; self.kind = kind; self.defaultValue = defaultValue; self.options = options; self.required = required
+    }
+    public func validate() throws {
+        guard Engine.validVariable(key), !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, label.count <= 80, (defaultValue?.count ?? 0) <= 2000 else { throw FlowError.invalid("Trường biểu mẫu không hợp lệ.") }
+        if kind == .choice {
+            guard let options, (1...20).contains(options.count), Set(options).count == options.count, options.allSatisfy({ !$0.isEmpty && $0.count <= 80 }), defaultValue.map({ options.contains($0) }) ?? true else { throw FlowError.invalid("Danh sách lựa chọn không hợp lệ.") }
+        } else if options != nil { throw FlowError.invalid("Chỉ trường choice có options.") }
+        if let defaultValue, !defaultValue.isEmpty { try validateValue(defaultValue) }
+    }
+    public func validateValue(_ value: String) throws {
+        guard value.utf8.count <= 20_000 else { throw FlowError.tooLarge }
+        if required == true && value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw FlowError.invalid("Thiếu trường \(label).") }
+        if value.isEmpty && required != true { return }
+        switch kind {
+        case .number: _ = try Engine.number(value)
+        case .toggle: guard ["true","false"].contains(value) else { throw FlowError.invalid("Giá trị bật/tắt không hợp lệ.") }
+        case .choice: guard options?.contains(value) == true else { throw FlowError.invalid("Lựa chọn không hợp lệ.") }
+        default: break
+        }
+    }
+}
+public struct PluginForm: Codable, Equatable, Sendable {
+    public var title: String
+    public var buttonTitle: String?
+    public var fields: [FormField]
+    public init(title: String, buttonTitle: String? = nil, fields: [FormField]) { self.title = title; self.buttonTitle = buttonTitle; self.fields = fields }
+    public func validate() throws {
+        guard !title.isEmpty, title.count <= 100, (buttonTitle?.count ?? 0) <= 40, (1...12).contains(fields.count), Set(fields.map(\.key)).count == fields.count else { throw FlowError.invalid("Biểu mẫu không hợp lệ.") }
+        for field in fields { try field.validate() }
+    }
+    public func initialValues() -> [String: String] {
+        Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.defaultValue ?? ($0.kind == .toggle ? "false" : ($0.kind == .choice ? ($0.options?.first ?? "") : ""))) })
+    }
+    public func encodeInput(_ values: [String: String]) throws -> String {
+        try validate(); var output: [String: String] = [:]
+        for field in fields { let value = values[field.key] ?? ""; try field.validateValue(value); output[field.key] = value }
+        return String(decoding: try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]), as: UTF8.self)
+    }
+}
 public struct Workflow: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID = UUID()
     public var name: String
     public var summary: String = ""
     public var steps: [Step]
     public var plugin: PluginMetadata? = nil
+    public var form: PluginForm? = nil
     public init(name: String, summary: String = "", steps: [Step]) { self.name = name; self.summary = summary; self.steps = steps }
-    enum CodingKeys: String, CodingKey { case id, name, summary, steps, plugin }
+    enum CodingKeys: String, CodingKey { case id, name, summary, steps, plugin, form }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -112,9 +194,11 @@ public struct Workflow: Codable, Identifiable, Equatable, Sendable {
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
         steps = try c.decode([Step].self, forKey: .steps)
         plugin = try c.decodeIfPresent(PluginMetadata.self, forKey: .plugin)
+        form = try c.decodeIfPresent(PluginForm.self, forKey: .form)
     }
     public func validate() throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 120, summary.count <= 2000, (1...50).contains(steps.count), Set(steps.map(\.id)).count == steps.count else { throw FlowError.invalid("Tên hoặc số bước không hợp lệ (1–50).") }
+        try form?.validate()
         for (index, step) in steps.enumerated() {
             guard step.value.count <= 10000, step.extra.count <= 10000 else { throw FlowError.invalid("Tham số quá dài.") }
             if step.action == .replace && step.value.isEmpty { throw FlowError.invalid("Văn bản tìm kiếm không được để trống.") }
@@ -123,6 +207,11 @@ public struct Workflow: Codable, Identifiable, Equatable, Sendable {
             if [.ifContainsSkip, .ifEqualsSkip].contains(step.action) {
                 guard let n = Int(step.extra), (1...49).contains(n), n <= steps.count - index - 1 else { throw FlowError.invalid("Bước \(index + 1): số bước bỏ qua không hợp lệ.") }
             }
+            if step.action == .jumpForward {
+                guard let n = Int(step.value), (1...49).contains(n), n <= steps.count - index - 1 else { throw FlowError.invalid("Bước \(index + 1): số bước nhảy không hợp lệ.") }
+            }
+            if step.action == .mapLines && !["trim","uppercase","lowercase","removeEmpty"].contains(step.value) { throw FlowError.invalid("mapLines không hỗ trợ thao tác này.") }
+            if step.action == .callPlugin && UUID(uuidString: step.value) == nil { throw FlowError.invalid("UUID plugin không hợp lệ.") }
             if step.action == .splitJoin && step.value.isEmpty { throw FlowError.invalid("Dấu phân cách không được rỗng.") }
             if step.action == .repeatText && !step.value.contains("{{") { _ = try Engine.boundedInteger(step.value, max: 100) }
             if step.action == .roundNumber && !step.value.contains("{{") { _ = try Engine.boundedInteger(step.value, max: 8) }
@@ -209,9 +298,12 @@ public struct Engine {
                 guard let obj = try JSONSerialization.jsonObject(with: Data(current.utf8)) as? [String: Any], let found = obj[value] else { throw FlowError.invalid("Không tìm thấy khóa JSON: \(value)") }
                 if let text = found as? String { current = text } else { current = String(decoding: try JSONSerialization.data(withJSONObject: found, options: [.fragmentsAllowed, .sortedKeys]), as: UTF8.self) }
             case .contains: current = current.localizedCaseInsensitiveContains(value) ? "true" : "false"
-            case .clipboardRead, .clipboardWrite, .openURL, .httpGet:
+            case .clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin:
                 if [.openURL, .httpGet].contains(step.action) { _ = try Self.safeURL(value) }
-                current = try await effect(step.action, value, current)
+                if step.action == .videoTrim {
+                    let range = String(decoding: try JSONEncoder().encode([value, extra]), as: UTF8.self)
+                    current = try await effect(step.action, range, current)
+                } else { current = try await effect(step.action, value, current) }
             case .showResult: break
             case .prepend: current = value + current
             case .titlecase: current = current.capitalized(with: Locale(identifier: "vi_VN"))
@@ -253,6 +345,17 @@ public struct Engine {
             case .ifContainsSkip: if !current.localizedCaseInsensitiveContains(value) { skip = Int(extra) ?? 0 }
             case .ifEqualsSkip: if current != value { skip = Int(extra) ?? 0 }
             case .uuid: current = UUID().uuidString.lowercased()
+            case .jumpForward: skip = Int(value) ?? 0
+            case .mapLines:
+                let lines = current.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+                guard lines.count <= 1000 else { throw FlowError.invalid("Tối đa 1000 dòng.") }
+                switch value {
+                case "trim": current = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n")
+                case "uppercase": current = lines.map { $0.uppercased() }.joined(separator: "\n")
+                case "lowercase": current = lines.map { $0.lowercased() }.joined(separator: "\n")
+                case "removeEmpty": current = lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: "\n")
+                default: throw FlowError.unsupported
+                }
             }
             guard current.utf8.count <= 1_000_000 else { throw FlowError.tooLarge }
             trace.append(Trace(action: step.action, size: current.utf8.count))
@@ -282,7 +385,7 @@ public enum AIParser {
         try flow.validate(); return flow
     }
     public static var instruction: String { """
-    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. New actions: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} inserts saved variables; names are ASCII letters/digits/underscore, max 32. Conditions extra is 1–49 and must not exceed remaining steps. No arbitrary loops. Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
+    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. New actions: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} inserts saved variables; names are ASCII letters/digits/underscore, max 32. Conditions extra is 1–49 and must not exceed remaining steps. No arbitrary loops. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
     """ }
 }
 
@@ -305,12 +408,12 @@ public struct PluginPackage: Codable, Identifiable, Sendable {
     public var id: UUID { pluginID }
     public var permissions: [Action] { Action.allCases.filter { a in a.needsApproval && workflow.steps.contains { $0.action == a } } }
     public init(workflow: Workflow, author: String = "", revision: Int = 1) {
-        format = Self.formatID; schemaVersion = 1; pluginID = workflow.plugin?.id ?? workflow.id
+        format = Self.formatID; schemaVersion = workflow.form == nil ? 1 : 2; pluginID = workflow.plugin?.id ?? workflow.id
         self.revision = workflow.plugin?.revision ?? revision; self.author = workflow.plugin?.author ?? author
         var content = workflow; content.plugin = nil; self.workflow = content
     }
     public func validate() throws {
-        guard format == Self.formatID, schemaVersion == 1 else { throw FlowError.invalid("Định dạng hoặc phiên bản schema plugin chưa được hỗ trợ.") }
+        guard format == Self.formatID, [1,2].contains(schemaVersion), workflow.form == nil || schemaVersion == 2 else { throw FlowError.invalid("Định dạng hoặc phiên bản schema plugin chưa được hỗ trợ.") }
         guard (1...1_000_000).contains(revision), author.count <= 120, workflow.plugin == nil else { throw FlowError.invalid("Metadata plugin không hợp lệ.") }
         try workflow.validate()
     }
@@ -334,10 +437,10 @@ public struct PluginPackage: Codable, Identifiable, Sendable {
         return result
     }
     public static var aiInstruction: String { """
-    Tạo file UTF-8 JSON tên <ten>.viepnplugin, KHÔNG markdown, theo schema 1:
+    Tạo file UTF-8 JSON tên <ten>.viepnplugin, KHÔNG markdown. schemaVersion 1 cho workflow thường; schemaVersion 2 bắt buộc khi có form:
     {"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"<UUID mới hợp lệ>","revision":1,"author":"AI","workflow":{"name":"Tên tiếng Việt","summary":"Mô tả","steps":[{"action":"trim"},{"action":"uppercase"},{"action":"showResult"}]}}
     Giữ pluginID khi cập nhật và tăng revision. Không đặt plugin metadata bên trong workflow. Không đưa API key, mật khẩu, mã thực thi vào file. Chỉ sử dụng hành động được hỗ trợ. Nếu yêu cầu không hỗ trợ, giải thích thay vì xuất file giả.
-    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Hành động mở rộng: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} chèn biến đã lưu. Biến cục bộ từng lần chạy; điều kiện chỉ bỏ qua bước về phía trước, extra từ 1–49 không vượt số bước còn lại. Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
+    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Hành động mở rộng: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} chèn biến đã lưu. Biến cục bộ từng lần chạy; điều kiện chỉ bỏ qua bước về phía trước, extra từ 1–49 không vượt số bước còn lại. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
     """ }
 }
 
@@ -357,5 +460,20 @@ public enum WorkflowDiagnostics {
     }
     public static func simulate(_ workflow: Workflow, input: String) async throws -> RunResult {
         try await Engine().run(workflow, input: input) { action, _, _ in throw FlowError.invalid("Mô phỏng dừng trước \(action.title); không thực hiện tác vụ bên ngoài.") }
+    }
+}
+
+
+public enum WorkflowOptimizer {
+    public static func proposal(_ flow: Workflow) throws -> Workflow {
+        try flow.validate()
+        guard !flow.steps.contains(where: { [.ifEqualsSkip, .ifContainsSkip, .jumpForward].contains($0.action) }) else { return flow }
+        let safe: Set<Action> = [.trim, .uppercase, .lowercase, .normalizeWhitespace, .uniqueLines, .sortLines]
+        var copy = flow; var steps: [Step] = []
+        for step in flow.steps {
+            if let previous = steps.last, previous.action == step.action, safe.contains(step.action), previous.value.isEmpty, previous.extra.isEmpty, step.value.isEmpty, step.extra.isEmpty { continue }
+            steps.append(step)
+        }
+        copy.steps = steps; try copy.validate(); return copy
     }
 }

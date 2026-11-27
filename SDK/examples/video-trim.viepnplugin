@@ -1,0 +1,21 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 1,
+  "pluginID": "214741a4-8ffd-438f-92c5-4fe0631d454c",
+  "revision": 1,
+  "author": "ViePN SDK",
+  "workflow": {
+    "name": "Cắt 5 giây video",
+    "summary": "Chọn video dài ít nhất 5 giây.",
+    "steps": [
+      {
+        "action": "videoTrim",
+        "value": "0",
+        "extra": "5"
+      },
+      {
+        "action": "showResult"
+      }
+    ]
+  }
+}
