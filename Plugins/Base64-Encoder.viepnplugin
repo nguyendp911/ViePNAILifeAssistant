@@ -1,0 +1,19 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 1,
+  "pluginID": "eeb3a9c2-ac65-4797-9b31-9fdf25919c4a",
+  "revision": 1,
+  "author": "ViePN",
+  "workflow": {
+    "name": "Mã hóa Base64",
+    "summary": "Mã hóa văn bản UTF-8 thành Base64.",
+    "steps": [
+      {
+        "action": "base64"
+      },
+      {
+        "action": "showResult"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 1,
+  "pluginID": "6a969f34-2732-4997-b3c3-0e1fa16d9d36",
+  "revision": 1,
+  "author": "ViePN",
+  "workflow": {
+    "name": "Đếm ký tự",
+    "summary": "Đếm số ký tự của văn bản nhập.",
+    "steps": [
+      {
+        "action": "count"
+      },
+      {
+        "action": "showResult"
+      }
+    ]
+  }
+}
