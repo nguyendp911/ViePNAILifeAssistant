@@ -1,0 +1,30 @@
+name: Build ViePN Shortcuts AI IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test workflow and plugin engine
+        run: swift test
+      - name: Build unsigned iOS application
+        run: |
+          xcodebuild -project ViePNShortcutsAI.xcodeproj -target ViePNShortcutsAI -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/package/Payload
+          cp -R build/Release-iphoneos/ViePNShortcutsAI.app build/package/Payload/
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/package/Payload/ViePNShortcutsAI.app/Info.plist | grep -Fx com.viepn.ailife
+          cd build/package
+          zip -qry ../ViePNShortcutsAI-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ViePNShortcutsAI-unsigned
+          path: build/ViePNShortcutsAI-unsigned.ipa
+          if-no-files-found: error
