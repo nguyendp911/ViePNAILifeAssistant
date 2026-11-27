@@ -5,6 +5,7 @@ import FoundationNetworking
 
 public enum Action: String, Codable, CaseIterable, Sendable {
     case text, append, replace, uppercase, lowercase, trim, date, count, base64, decodeBase64, jsonValue, contains, clipboardRead, clipboardWrite, openURL, httpGet, showResult
+    case prepend, titlecase, removeDiacritics, normalizeWhitespace, wordCount, lineCount, reverseText, uniqueLines, sortLines, urlEncode, urlDecode, jsonPretty, jsonPath, splitJoin, addNumber, multiplyNumber, roundNumber, repeatText, setVariable, getVariable, ifContainsSkip, ifEqualsSkip, uuid
     public var title: String {
         switch self {
         case .text: return "Văn bản"
@@ -24,6 +25,29 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .openURL: return "Mở liên kết HTTPS"
         case .httpGet: return "Tải dữ liệu HTTPS"
         case .showResult: return "Hiển thị kết quả"
+        case .prepend: return "Thêm đầu văn bản"
+        case .titlecase: return "Viết hoa đầu từ"
+        case .removeDiacritics: return "Bỏ dấu tiếng Việt"
+        case .normalizeWhitespace: return "Chuẩn hóa khoảng trắng"
+        case .wordCount: return "Đếm từ"
+        case .lineCount: return "Đếm dòng"
+        case .reverseText: return "Đảo văn bản"
+        case .uniqueLines: return "Xóa dòng trùng"
+        case .sortLines: return "Sắp xếp dòng"
+        case .urlEncode: return "Mã hóa URL"
+        case .urlDecode: return "Giải mã URL"
+        case .jsonPretty: return "Định dạng JSON"
+        case .jsonPath: return "Đọc đường dẫn JSON"
+        case .splitJoin: return "Đổi dấu phân cách"
+        case .addNumber: return "Cộng số"
+        case .multiplyNumber: return "Nhân số"
+        case .roundNumber: return "Làm tròn"
+        case .repeatText: return "Lặp văn bản"
+        case .setVariable: return "Lưu biến"
+        case .getVariable: return "Đọc biến"
+        case .ifContainsSkip: return "Nếu chứa văn bản"
+        case .ifEqualsSkip: return "Nếu bằng văn bản"
+        case .uuid: return "Tạo UUID"
         }
     }
     public var needsApproval: Bool { [.clipboardRead, .clipboardWrite, .openURL, .httpGet].contains(self) }
@@ -35,6 +59,25 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .jsonValue: return "Khóa JSON cấp đầu"
         case .contains: return "Từ cần tìm"
         case .openURL, .httpGet: return "URL HTTPS (hoặc {{input}})"
+        case .prepend: return "Văn bản"
+        case .jsonPath: return "Đường dẫn user.name hoặc items.0"
+        case .splitJoin: return "Dấu phân cách cũ"
+        case .addNumber: return "Số cộng"
+        case .multiplyNumber: return "Hệ số"
+        case .roundNumber: return "Số chữ số (0–8)"
+        case .repeatText: return "Số lần (0–100)"
+        case .setVariable: return "Tên biến"
+        case .getVariable: return "Tên biến"
+        case .ifContainsSkip: return "Chuỗi cần chứa"
+        case .ifEqualsSkip: return "Giá trị so sánh"
+        default: return nil
+        }
+    }
+    public var extraLabel: String? {
+        switch self {
+        case .replace: return "Thay bằng"
+        case .splitJoin: return "Dấu phân cách mới"
+        case .ifContainsSkip, .ifEqualsSkip: return "Số bước bỏ qua khi sai"
         default: return nil
         }
     }
@@ -72,17 +115,24 @@ public struct Workflow: Codable, Identifiable, Equatable, Sendable {
     }
     public func validate() throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 120, summary.count <= 2000, (1...50).contains(steps.count), Set(steps.map(\.id)).count == steps.count else { throw FlowError.invalid("Tên hoặc số bước không hợp lệ (1–50).") }
-        for step in steps {
+        for (index, step) in steps.enumerated() {
             guard step.value.count <= 10000, step.extra.count <= 10000 else { throw FlowError.invalid("Tham số quá dài.") }
             if step.action == .replace && step.value.isEmpty { throw FlowError.invalid("Văn bản tìm kiếm không được để trống.") }
-            if [.openURL, .httpGet].contains(step.action), !step.value.contains("{{input}}") { _ = try Engine.safeURL(step.value) }
+            if [.openURL, .httpGet].contains(step.action), !step.value.contains("{{input}}"), !step.value.contains("{{var:") { _ = try Engine.safeURL(step.value) }
+            if [.setVariable, .getVariable].contains(step.action), !Engine.validVariable(step.value) { throw FlowError.invalid("Bước \(index + 1): tên biến không hợp lệ.") }
+            if [.ifContainsSkip, .ifEqualsSkip].contains(step.action) {
+                guard let n = Int(step.extra), (1...49).contains(n), n <= steps.count - index - 1 else { throw FlowError.invalid("Bước \(index + 1): số bước bỏ qua không hợp lệ.") }
+            }
+            if step.action == .splitJoin && step.value.isEmpty { throw FlowError.invalid("Dấu phân cách không được rỗng.") }
+            if step.action == .repeatText && !step.value.contains("{{") { _ = try Engine.boundedInteger(step.value, max: 100) }
+            if step.action == .roundNumber && !step.value.contains("{{") { _ = try Engine.boundedInteger(step.value, max: 8) }
         }
     }
 }
 public enum FlowError: LocalizedError {
-    case invalid(String), denied, unsupported, tooLarge
+    case invalid(String), denied, unsupported, tooLarge, stepFailed(Int, String)
     public var errorDescription: String? {
-        switch self { case .invalid(let s): return s; case .denied: return "Hành động chưa được cho phép."; case .unsupported: return "Yêu cầu này chưa được hỗ trợ."; case .tooLarge: return "Dữ liệu vượt giới hạn 1 MB." }
+        switch self { case .invalid(let s): return s; case .denied: return "Hành động chưa được cho phép."; case .unsupported: return "Yêu cầu này chưa được hỗ trợ."; case .tooLarge: return "Dữ liệu vượt giới hạn 1 MB."; case .stepFailed(let index, let message): return "Bước \(index): \(message)" }
     }
 }
 public struct Trace: Identifiable, Sendable {
@@ -95,17 +145,59 @@ public struct Engine {
         guard let components = URLComponents(string: value), components.scheme?.lowercased() == "https", let host = components.host, !host.isEmpty, components.user == nil, components.password == nil, let url = components.url else { throw FlowError.invalid("Chỉ cho phép URL HTTPS hợp lệ, không chứa thông tin đăng nhập.") }
         return url
     }
+    public static func validVariable(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= 32 && name.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }
+    }
+    static func boundedInteger(_ value: String, max: Int) throws -> Int {
+        guard let n = Int(value), (0...max).contains(n) else { throw FlowError.invalid("Cần số nguyên trong khoảng 0–\(max).") }; return n
+    }
+    static func expand(_ template: String, input: String, variables: [String: String]) throws -> String {
+        var rest = template[...]; var output = ""; var size = 0
+        func append(_ part: String) throws { size += part.utf8.count; guard size <= 1_000_000 else { throw FlowError.tooLarge }; output += part }
+        while let start = rest.range(of: "{{") {
+            try append(String(rest[..<start.lowerBound]))
+            guard let end = rest[start.upperBound...].range(of: "}}") else { try append(String(rest[start.lowerBound...])); return output }
+            let key = String(rest[start.upperBound..<end.lowerBound])
+            if key == "input" { try append(input) }
+            else if key.hasPrefix("var:") {
+                let name = String(key.dropFirst(4))
+                guard let value = variables[name] else { throw FlowError.invalid("Biến chưa được lưu: \(name)") }
+                try append(value)
+            } else { try append(String(rest[start.lowerBound..<end.upperBound])) }
+            rest = rest[end.upperBound...]
+        }
+        try append(String(rest)); return output
+    }
+    static func number(_ value: String) throws -> Double {
+        guard let n = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)), n.isFinite else { throw FlowError.invalid("Dữ liệu không phải số hữu hạn.") }; return n
+    }
+    static func numberOutput(_ number: Double) throws -> String {
+        guard number.isFinite else { throw FlowError.invalid("Kết quả số vượt giới hạn.") }; return String(number)
+    }
+    static func jsonString(_ value: Any, pretty: Bool = false) throws -> String {
+        if let value = value as? String, !pretty { return value }
+        let options: JSONSerialization.WritingOptions = pretty ? [.fragmentsAllowed, .prettyPrinted, .sortedKeys] : [.fragmentsAllowed, .sortedKeys]
+        return String(decoding: try JSONSerialization.data(withJSONObject: value, options: options), as: UTF8.self)
+    }
+    static func replaceBounded(_ text: String, search: String, replacement: String) throws -> String {
+        guard !search.isEmpty else { throw FlowError.invalid("Dấu phân cách rỗng.") }
+        let parts = text.components(separatedBy: search)
+        let total = parts.reduce(0) { $0 + $1.utf8.count } + max(0, parts.count - 1) * replacement.utf8.count
+        guard total <= 1_000_000 else { throw FlowError.tooLarge }; return parts.joined(separator: replacement)
+    }
     public func run(_ workflow: Workflow, input: String = "", effect: (Action, String, String) async throws -> String) async throws -> RunResult {
-        try workflow.validate(); var current = input; var trace: [Trace] = []
+        try workflow.validate(); var current = input; var trace: [Trace] = []; var variables: [String: String] = [:]; var skip = 0
         guard input.utf8.count <= 1_000_000 else { throw FlowError.tooLarge }
-        for step in workflow.steps {
+        for (index, step) in workflow.steps.enumerated() {
             try Task.checkCancellation()
-            let value = step.value.replacingOccurrences(of: "{{input}}", with: current)
-            let extra = step.extra.replacingOccurrences(of: "{{input}}", with: current)
+            if skip > 0 { skip -= 1; continue }
+            do {
+            let value = try Self.expand(step.value, input: current, variables: variables)
+            let extra = try Self.expand(step.extra, input: current, variables: variables)
             switch step.action {
             case .text: current = value
             case .append: current += value
-            case .replace: guard !value.isEmpty else { throw FlowError.invalid("Chuỗi tìm kiếm trống.") }; current = current.replacingOccurrences(of: value, with: extra)
+            case .replace: guard !value.isEmpty else { throw FlowError.invalid("Chuỗi tìm kiếm trống.") }; current = try Self.replaceBounded(current, search: value, replacement: extra)
             case .uppercase: current = current.uppercased()
             case .lowercase: current = current.lowercased()
             case .trim: current = current.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -121,9 +213,52 @@ public struct Engine {
                 if [.openURL, .httpGet].contains(step.action) { _ = try Self.safeURL(value) }
                 current = try await effect(step.action, value, current)
             case .showResult: break
+            case .prepend: current = value + current
+            case .titlecase: current = current.capitalized(with: Locale(identifier: "vi_VN"))
+            case .removeDiacritics: current = current.folding(options: .diacriticInsensitive, locale: Locale(identifier: "vi_VN")).replacingOccurrences(of: "đ", with: "d").replacingOccurrences(of: "Đ", with: "D")
+            case .normalizeWhitespace: current = current.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            case .wordCount: current = String(current.split(whereSeparator: { $0.isWhitespace }).count)
+            case .lineCount: current = current.isEmpty ? "0" : String(current.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines).count)
+            case .reverseText: current = String(current.reversed())
+            case .uniqueLines: var seen = Set<String>(); current = current.components(separatedBy: "\n").filter { seen.insert($0).inserted }.joined(separator: "\n")
+            case .sortLines: current = current.components(separatedBy: "\n").sorted().joined(separator: "\n")
+            case .urlEncode: current = current.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? current
+            case .urlDecode: guard let decoded = current.removingPercentEncoding else { throw FlowError.invalid("URL encoding không hợp lệ.") }; current = decoded
+            case .jsonPretty: current = try Self.jsonString(JSONSerialization.jsonObject(with: Data(current.utf8), options: [.fragmentsAllowed]), pretty: true)
+            case .jsonPath:
+                var obj = try JSONSerialization.jsonObject(with: Data(current.utf8), options: [.fragmentsAllowed])
+                let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+                guard !value.isEmpty, parts.count <= 32 else { throw FlowError.invalid("Đường dẫn JSON không hợp lệ.") }
+                for part in parts {
+                    if let dict = obj as? [String: Any], let child = dict[String(part)] { obj = child }
+                    else if let array = obj as? [Any], let i = Int(part), array.indices.contains(i) { obj = array[i] }
+                    else { throw FlowError.invalid("Không tìm thấy JSON path: \(value)") }
+                }
+                current = try Self.jsonString(obj)
+            case .splitJoin: current = try Self.replaceBounded(current, search: value, replacement: extra)
+            case .addNumber: current = try Self.numberOutput(Self.number(current) + Self.number(value))
+            case .multiplyNumber: current = try Self.numberOutput(Self.number(current) * Self.number(value))
+            case .roundNumber:
+                let decimals = try Self.boundedInteger(value, max: 8); let factor = pow(10.0, Double(decimals))
+                current = try Self.numberOutput((Self.number(current) * factor).rounded() / factor)
+            case .repeatText:
+                let times = try Self.boundedInteger(value, max: 100)
+                guard current.utf8.count * times <= 1_000_000 else { throw FlowError.tooLarge }
+                current = String(repeating: current, count: times)
+            case .setVariable:
+                let total = variables.filter { $0.key != value }.values.reduce(0) { $0 + $1.utf8.count } + current.utf8.count
+                guard total <= 1_000_000 else { throw FlowError.tooLarge }; variables[value] = current
+            case .getVariable:
+                guard let saved = variables[value] else { throw FlowError.invalid("Biến chưa được lưu: \(value)") }; current = saved
+            case .ifContainsSkip: if !current.localizedCaseInsensitiveContains(value) { skip = Int(extra) ?? 0 }
+            case .ifEqualsSkip: if current != value { skip = Int(extra) ?? 0 }
+            case .uuid: current = UUID().uuidString.lowercased()
             }
             guard current.utf8.count <= 1_000_000 else { throw FlowError.tooLarge }
             trace.append(Trace(action: step.action, size: current.utf8.count))
+            } catch is CancellationError { throw CancellationError() }
+            catch FlowError.denied { throw FlowError.denied }
+            catch { throw FlowError.stepFailed(index + 1, error.localizedDescription) }
         }
         return RunResult(output: current, trace: trace)
     }
@@ -147,7 +282,7 @@ public enum AIParser {
         try flow.validate(); return flow
     }
     public static var instruction: String { """
-    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
+    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. New actions: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} inserts saved variables; names are ASCII letters/digits/underscore, max 32. Conditions extra is 1–49 and must not exceed remaining steps. No arbitrary loops. Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
     """ }
 }
 
@@ -202,6 +337,25 @@ public struct PluginPackage: Codable, Identifiable, Sendable {
     Tạo file UTF-8 JSON tên <ten>.viepnplugin, KHÔNG markdown, theo schema 1:
     {"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"<UUID mới hợp lệ>","revision":1,"author":"AI","workflow":{"name":"Tên tiếng Việt","summary":"Mô tả","steps":[{"action":"trim"},{"action":"uppercase"},{"action":"showResult"}]}}
     Giữ pluginID khi cập nhật và tăng revision. Không đặt plugin metadata bên trong workflow. Không đưa API key, mật khẩu, mã thực thi vào file. Chỉ sử dụng hành động được hỗ trợ. Nếu yêu cầu không hỗ trợ, giải thích thay vì xuất file giả.
-    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
+    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Hành động mở rộng: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} chèn biến đã lưu. Biến cục bộ từng lần chạy; điều kiện chỉ bỏ qua bước về phía trước, extra từ 1–49 không vượt số bước còn lại. Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
     """ }
+}
+
+
+public enum WorkflowDiagnostics {
+    public static func warnings(_ workflow: Workflow) -> [String] {
+        var results: [String] = []
+        do { try workflow.validate() } catch { results.append(error.localizedDescription) }
+        if workflow.steps.contains(where: { $0.action.needsApproval }) { results.append("Có tác vụ bên ngoài; mô phỏng dừng trước tác vụ đó.") }
+        var saved = Set<String>()
+        for (index, step) in workflow.steps.enumerated() {
+            if step.action == .getVariable && !saved.contains(step.value) { results.append("Bước \(index + 1): chưa thấy bước lưu biến \(step.value) trước đó.") }
+            if step.action == .setVariable { saved.insert(step.value) }
+        }
+        if workflow.steps.contains(where: { [.ifContainsSkip, .ifEqualsSkip].contains($0.action) }) { results.append("Có điều kiện: một đầu vào không kiểm tra được mọi nhánh.") }
+        return results
+    }
+    public static func simulate(_ workflow: Workflow, input: String) async throws -> RunResult {
+        try await Engine().run(workflow, input: input) { action, _, _ in throw FlowError.invalid("Mô phỏng dừng trước \(action.title); không thực hiện tác vụ bên ngoài.") }
+    }
 }

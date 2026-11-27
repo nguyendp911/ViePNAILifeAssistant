@@ -1,0 +1,366 @@
+{
+  "schemaVersion": 1,
+  "appVersion": "0.3.0",
+  "actions": [
+    {
+      "id": "text",
+      "title": "Thay nội dung",
+      "description": "Thay đầu ra bằng value.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "append",
+      "title": "Nối văn bản",
+      "description": "Nối value.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "replace",
+      "title": "Thay thế",
+      "description": "Tìm value, thay bằng extra.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "uppercase",
+      "title": "Chữ hoa",
+      "description": "Viết hoa.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "lowercase",
+      "title": "Chữ thường",
+      "description": "Viết thường.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "trim",
+      "title": "Xóa khoảng trắng",
+      "description": "Xóa khoảng trắng đầu cuối.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "date",
+      "title": "Ngày giờ",
+      "description": "value: định dạng DateFormatter, tùy chọn.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "count",
+      "title": "Đếm ký tự",
+      "description": "Đếm ký tự Unicode.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "base64",
+      "title": "Base64",
+      "description": "Mã hóa UTF-8.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "decodeBase64",
+      "title": "Giải mã Base64",
+      "description": "Giải mã UTF-8.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "jsonValue",
+      "title": "Đọc khóa JSON",
+      "description": "value: khóa cấp đầu.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "contains",
+      "title": "Chứa văn bản",
+      "description": "Trả true/false không phân biệt hoa thường.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "clipboardRead",
+      "title": "Đọc clipboard",
+      "description": "Đọc clipboard, cần xác nhận.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "clipboardWrite",
+      "title": "Ghi clipboard",
+      "description": "Ghi clipboard, cần xác nhận.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "openURL",
+      "title": "Mở URL",
+      "description": "value: HTTPS, cần xác nhận.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "httpGet",
+      "title": "GET HTTPS",
+      "description": "value: HTTPS, cần xác nhận.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "showResult",
+      "title": "Hiển thị kết quả",
+      "description": "Giữ nguyên đầu ra.",
+      "minimumAppVersion": "0.2.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "prepend",
+      "title": "Thêm đầu văn bản",
+      "description": "Thêm value vào đầu chuỗi.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "titlecase",
+      "title": "Viết hoa đầu từ",
+      "description": "Viết hoa đầu từ.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "removeDiacritics",
+      "title": "Bỏ dấu tiếng Việt",
+      "description": "Bỏ dấu và đổi đ/Đ thành d/D.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "normalizeWhitespace",
+      "title": "Chuẩn hóa khoảng trắng",
+      "description": "Gộp khoảng trắng.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "wordCount",
+      "title": "Đếm từ",
+      "description": "Đếm từ phân tách bởi khoảng trắng.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "lineCount",
+      "title": "Đếm dòng",
+      "description": "Đếm dòng; chuỗi rỗng có 0 dòng.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "reverseText",
+      "title": "Đảo văn bản",
+      "description": "Đảo thứ tự ký tự.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "uniqueLines",
+      "title": "Xóa dòng trùng",
+      "description": "Giữ dòng xuất hiện đầu tiên.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "sortLines",
+      "title": "Sắp xếp dòng",
+      "description": "Sắp xếp dòng tăng dần.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "urlEncode",
+      "title": "Mã hóa URL",
+      "description": "Percent-encoding thành phần URL.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "urlDecode",
+      "title": "Giải mã URL",
+      "description": "Giải mã percent-encoding.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "jsonPretty",
+      "title": "Định dạng JSON",
+      "description": "Kiểm tra và định dạng JSON.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "jsonPath",
+      "title": "Đọc đường dẫn JSON",
+      "description": "value: user.name hoặc items.0",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "splitJoin",
+      "title": "Đổi dấu phân cách",
+      "description": "Tách bằng value, nối bằng extra.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "addNumber",
+      "title": "Cộng số",
+      "description": "Cộng value vào số hiện tại.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "multiplyNumber",
+      "title": "Nhân số",
+      "description": "Nhân số hiện tại với value.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "roundNumber",
+      "title": "Làm tròn",
+      "description": "value: số chữ số thập phân 0–8.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "repeatText",
+      "title": "Lặp văn bản",
+      "description": "Lặp chuỗi value lần (0–100), không lặp tác vụ.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "setVariable",
+      "title": "Lưu biến",
+      "description": "Lưu đầu ra vào biến value.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "getVariable",
+      "title": "Đọc biến",
+      "description": "Thay đầu ra bằng biến value.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "ifContainsSkip",
+      "title": "Nếu chứa văn bản",
+      "description": "Nếu không chứa value, bỏ qua extra bước tiếp theo.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "ifEqualsSkip",
+      "title": "Nếu bằng văn bản",
+      "description": "Nếu khác value, bỏ qua extra bước tiếp theo.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "uuid",
+      "title": "Tạo UUID",
+      "description": "Sinh UUID ngẫu nhiên.",
+      "minimumAppVersion": "0.3.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    }
+  ]
+}

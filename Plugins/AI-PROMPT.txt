@@ -1,4 +1,47 @@
-Tạo file .viepnplugin dùng được với ViePN Shortcuts AI 0.2.0. Xuất file UTF-8 JSON tải xuống, không dùng markdown trong file. Ví dụ:
-{"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"48098f7b-c80b-4baf-a9ec-15e71eec12b9","revision":1,"author":"AI","workflow":{"name":"Làm sạch","summary":"Xóa khoảng trắng, viết hoa","steps":[{"action":"trim"},{"action":"uppercase"},{"action":"showResult"}]}}
-Tạo UUID mới hợp lệ cho mỗi plugin; khi cập nhật giữ UUID và tăng revision. Không lồng metadata plugin trong workflow. Mỗi bước nhận chuỗi từ bước trước (ban đầu là văn bản nhập). value và extra là chuỗi tùy chọn. Hỗ trợ đúng 17 action: text (thay đầu ra bằng value), append (nối value), replace (tìm value thay extra), uppercase, lowercase, trim, date (value là định dạng tùy chọn), count, base64, decodeBase64, jsonValue (value là key JSON cấp đầu), contains (value là từ tìm kiếm), clipboardRead, clipboardWrite, openURL (value là URL HTTPS), httpGet (value là URL HTTPS), showResult. {{input}} chèn đầu ra bước trước vào tham số. Tối đa 50 bước; mỗi tham số tối đa 10000 ký tự; tên tối đa 120 ký tự; mô tả 2000 ký tự. File tối đa 2 MB. Không bịa action, URL hay thông tin; nếu không thể thực hiện với thư viện hiện có, nói rõ thay vì sinh file không chạy. Không thêm API key, mã thực thi hoặc mật khẩu. Không chạy tự động.
-Yêu cầu của tôi: [điền yêu cầu tại đây]
+Tạo file .viepnplugin UTF-8 JSON cho ViePN Shortcuts AI v0.3.0, không markdown trong file. Ví dụ:
+{"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"48098f7b-c80b-4baf-a9ec-15e71eec12b9","revision":1,"author":"AI","workflow":{"name":"Làm sạch","summary":"Chuẩn hóa văn bản","steps":[{"action":"normalizeWhitespace"},{"action":"uppercase"},{"action":"showResult"}]}}
+Sinh UUID mới cho plugin mới; giữ UUID và tăng revision khi cập nhật. Tối đa 50 bước, file 2 MB, tên 120 ký tự, mô tả 2000, tham số 10000. Không lồng metadata plugin. Không chứa code thực thi hoặc bí mật. Không bịa hành động hay URL. Nếu không thực hiện được với 40 hành động hỗ trợ, giải thích rõ.
+Mỗi bước nhận chuỗi kết quả của bước trước. {{input}} chèn đầu ra hiện tại; {{var:name}} chèn biến đã lưu. Tên biến chữ ASCII/số/_ tối đa 32 ký tự. Biến cục bộ từng lần chạy. Điều kiện extra là số nguyên 1–49, không vượt số bước phía sau. Không nhảy lùi, không lặp tác vụ. HTTPS/clipboard cần xác nhận.
+Danh mục:
+text: Thay đầu ra bằng value.
+append: Nối value.
+replace: Tìm value, thay bằng extra.
+uppercase: Viết hoa.
+lowercase: Viết thường.
+trim: Xóa khoảng trắng đầu cuối.
+date: value: định dạng DateFormatter, tùy chọn.
+count: Đếm ký tự Unicode.
+base64: Mã hóa UTF-8.
+decodeBase64: Giải mã UTF-8.
+jsonValue: value: khóa cấp đầu.
+contains: Trả true/false không phân biệt hoa thường.
+clipboardRead: Đọc clipboard, cần xác nhận.
+clipboardWrite: Ghi clipboard, cần xác nhận.
+openURL: value: HTTPS, cần xác nhận.
+httpGet: value: HTTPS, cần xác nhận.
+showResult: Giữ nguyên đầu ra.
+prepend: Thêm value vào đầu chuỗi.
+titlecase: Viết hoa đầu từ.
+removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D.
+normalizeWhitespace: Gộp khoảng trắng.
+wordCount: Đếm từ phân tách bởi khoảng trắng.
+lineCount: Đếm dòng; chuỗi rỗng có 0 dòng.
+reverseText: Đảo thứ tự ký tự.
+uniqueLines: Giữ dòng xuất hiện đầu tiên.
+sortLines: Sắp xếp dòng tăng dần.
+urlEncode: Percent-encoding thành phần URL.
+urlDecode: Giải mã percent-encoding.
+jsonPretty: Kiểm tra và định dạng JSON.
+jsonPath: value: user.name hoặc items.0
+splitJoin: Tách bằng value, nối bằng extra.
+addNumber: Cộng value vào số hiện tại.
+multiplyNumber: Nhân số hiện tại với value.
+roundNumber: value: số chữ số thập phân 0–8.
+repeatText: Lặp chuỗi value lần (0–100), không lặp tác vụ.
+setVariable: Lưu đầu ra vào biến value.
+getVariable: Thay đầu ra bằng biến value.
+ifContainsSkip: Nếu không chứa value, bỏ qua extra bước tiếp theo.
+ifEqualsSkip: Nếu khác value, bỏ qua extra bước tiếp theo.
+uuid: Sinh UUID ngẫu nhiên.
+Chạy python SDK/validate_plugin.py file.viepnplugin trước khi nhập iOS nếu có SDK.
+Yêu cầu của tôi: [điền yêu cầu ở đây]

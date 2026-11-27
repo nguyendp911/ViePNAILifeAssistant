@@ -1,0 +1,32 @@
+{
+  "format": "com.viepn.automation.plugin",
+  "schemaVersion": 1,
+  "pluginID": "d9b89d16-fb90-4f68-b3b4-2466cf6f6e54",
+  "revision": 1,
+  "author": "ViePN SDK",
+  "workflow": {
+    "name": "Chuẩn hóa và phân loại tin nhắn",
+    "summary": "Chuẩn hóa đầu vào; thêm nhãn khi chứa từ khẩn.",
+    "steps": [
+      {
+        "action": "normalizeWhitespace"
+      },
+      {
+        "action": "setVariable",
+        "value": "message"
+      },
+      {
+        "action": "ifContainsSkip",
+        "value": "khẩn",
+        "extra": "1"
+      },
+      {
+        "action": "prepend",
+        "value": "[ƯU TIÊN] "
+      },
+      {
+        "action": "showResult"
+      }
+    ]
+  }
+}

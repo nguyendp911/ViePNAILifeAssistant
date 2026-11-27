@@ -1,1 +1,1 @@
-Source version 0.2.0: local Linux Swift core tests, 14 executed, 0 failures. 8 CoreTests and 6 PluginTests. iOS SDK, Simulator, device install and signing not verified. Build configuration migration retains com.viepn.ailife; source files and core tests are retained.
+v0.3.0: prior v0.2.0 recorded 14 core tests passing. Added 10 tests for new actions, variable/branch logic, bounds, and simulation. CI runs swift test and SDK preflight before unsigned IPA. This revision's test/build results are not yet verified. No iOS device, simulator, or signing validation.

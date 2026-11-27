@@ -65,3 +65,52 @@ final class PluginTests: XCTestCase {
         for file in files { let package = try PluginPackage.decode(Data(contentsOf: file)); XCTAssertEqual(try package.install(into: []).count, 1) }
     }
 }
+
+
+final class StudioTests: XCTestCase {
+    func pure(_ steps: [Step], _ input: String = "") async throws -> String {
+        let result = try await Engine().run(.init(name: "Studio", steps: steps), input: input) { _,_,_ in throw FlowError.denied }
+        return result.output
+    }
+    func testVietnameseNormalization() async throws {
+        let result = try await pure([.init(action: .normalizeWhitespace), .init(action: .removeDiacritics), .init(action: .uppercase)], "  Đà   Nẵng\n")
+        XCTAssertEqual(result, "DA NANG")
+    }
+    func testVariablesAndInterpolation() async throws {
+        let result = try await pure([.init(action: .setVariable, value: "original"), .init(action: .text, value: "Xin chào"), .init(action: .append, value: " {{var:original}}")], "Việt Nam")
+        XCTAssertEqual(result, "Xin chào Việt Nam")
+    }
+    func testBranchBothWays() async throws {
+        let steps: [Step] = [.init(action: .ifContainsSkip, value: "khẩn", extra: "1"), .init(action: .prepend, value: "! "), .init(action: .showResult)]
+        let yes = try await pure(steps, "Khẩn cấp"); let no = try await pure(steps, "Bình thường")
+        XCTAssertEqual(yes, "! Khẩn cấp"); XCTAssertEqual(no, "Bình thường")
+    }
+    func testJSONAndNumbers() async throws {
+        let value = try await pure([.init(action: .jsonPath, value: "items.0.price"), .init(action: .multiplyNumber, value: "2"), .init(action: .roundNumber, value: "2")], "{\"items\":[{\"price\":12.345}]}")
+        XCTAssertEqual(Double(value), 24.69)
+    }
+    func testBadBranchAndVariable() {
+        XCTAssertThrowsError(try Workflow(name: "Bad", steps: [.init(action: .ifEqualsSkip, value: "x", extra: "1")]).validate())
+        XCTAssertThrowsError(try Workflow(name: "Bad", steps: [.init(action: .setVariable, value: "x y")]).validate())
+        XCTAssertThrowsError(try Workflow(name: "Bad", steps: [.init(action: .repeatText, value: "101")]).validate())
+    }
+    func testSimulationBlocksEffects() async {
+        do { _ = try await WorkflowDiagnostics.simulate(.init(name: "Blocked", steps: [.init(action: .clipboardRead)]), input: ""); XCTFail("External effect should be blocked") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("Mô phỏng dừng")) }
+    }
+    func testEncodedURL() async throws {
+        let value = try await pure([.init(action: .urlEncode), .init(action: .urlDecode)], "Việt Nam? &")
+        XCTAssertEqual(value, "Việt Nam? &")
+    }
+    func testRepeatBound() async {
+        do { _ = try await pure([.init(action: .repeatText, value: "100")], String(repeating: "x", count: 20_000)); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("giới hạn")) }
+    }
+    func testMissingVariableWarning() {
+        XCTAssertFalse(WorkflowDiagnostics.warnings(.init(name: "Warn", steps: [.init(action: .getVariable, value: "missing")])).isEmpty)
+    }
+    func testVariableNotRecursive() async throws {
+        let value = try await pure([.init(action: .setVariable, value: "a"), .init(action: .text, value: "{{var:a}}")], "{{input}}")
+        XCTAssertEqual(value, "{{input}}")
+    }
+}

@@ -142,17 +142,24 @@ struct EditorView: View {
     @State var flow: Workflow
     var onSave: (Workflow) -> Void
     @State private var error = ""
+    @State private var showRepair = false
     var body: some View {
         NavigationStack { List {
             Section("Thông tin") { TextField("Tên", text: $flow.name); TextField("Mô tả", text: $flow.summary, axis: .vertical) }
             Section("Luồng hành động · kéo để sắp xếp") {
                 ForEach($flow.steps) { $step in
-                    VStack(alignment: .leading, spacing: 10) { Label(step.action.title, systemImage: step.action.needsApproval ? "lock.shield" : "bolt.circle").font(.headline).foregroundStyle(accent); Picker("Hành động", selection: $step.action) {ForEach(Action.allCases, id: \.self) { Text($0.title).tag($0) }}; if let label = step.action.parameterLabel {TextField(label, text: $step.value, axis: .vertical)}; if step.action == .replace {TextField("Thay bằng", text: $step.extra)} }
+                    VStack(alignment: .leading, spacing: 10) { Label(step.action.title, systemImage: step.action.needsApproval ? "lock.shield" : "bolt.circle").font(.headline).foregroundStyle(accent); Picker("Hành động", selection: $step.action) {ForEach(Action.allCases, id: \.self) { Text($0.title).tag($0) }}; if let label = step.action.parameterLabel {TextField(label, text: $step.value, axis: .vertical)}; if let label = step.action.extraLabel {TextField(label, text: $step.extra)} }
                 }.onDelete {flow.steps.remove(atOffsets: $0)}.onMove {flow.steps.move(fromOffsets: $0, toOffset: $1)}
                 Menu {ForEach(Action.allCases, id: \.self) { action in Button(action.title) {flow.steps.append(.init(action: action))}}} label: {Label("Thêm hành động", systemImage: "plus.circle.fill")}.disabled(flow.steps.count >= 50)
             }
-            Section {Text("Dùng {{input}} để chèn đầu ra của bước trước vào tham số. Hành động có biểu tượng khóa cần xác nhận khi chạy.").font(.caption).foregroundStyle(.secondary)}
+            Section("Studio Pro") {
+                NavigationLink { WorkflowMap(flow: $flow) } label: { Label("Sơ đồ workflow", systemImage: "point.3.connected.trianglepath.dotted") }
+                NavigationLink { DiagnosticsView(flow: flow) } label: { Label("Kiểm tra & mô phỏng offline", systemImage: "checkmark.shield") }
+                Button { showRepair = true } label: { Label("AI đề xuất sửa workflow", systemImage: "wand.and.stars") }
+            }
+            Section {Text("{{input}} chèn đầu ra trước; {{var:name}} chèn biến đã lưu. Các điều kiện bỏ qua bước khi sai. Biểu tượng khóa yêu cầu xác nhận.").font(.caption).foregroundStyle(.secondary)}
         }.navigationTitle("Workflow Studio").toolbar { ToolbarItem(placement: .cancellationAction) {Button("Hủy") {dismiss()}}; ToolbarItem(placement: .primaryAction) {Button("Lưu") {do {try flow.validate(); onSave(flow); dismiss()} catch {self.error = error.localizedDescription}}}; ToolbarItem(placement: .bottomBar) {EditButton()} }
+        .sheet(isPresented: $showRepair) { RepairView(original: flow) { updated in flow = updated } }
         .alert("Kiểm tra phím tắt", isPresented: Binding(get: {!error.isEmpty}, set: {if !$0 {error = ""}})) {Button("OK") {error = ""}} message: {Text(error)} }
     }
 }
@@ -196,7 +203,8 @@ struct SettingsView: View {
             if !message.isEmpty {Text(message).font(.caption)}
         } header: {Text("AI Provider")} footer: {Text("Chỉ sử dụng endpoint tin cậy: API key và prompt sẽ được gửi tới URL này. API có thể phát sinh phí riêng. Đổi model nếu nhà cung cấp ngừng hỗ trợ model mặc định.")}
         Section("Tích hợp iOS") {ShortcutsLink(); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.2.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; ShareLink(item: PluginPackage.aiInstruction) { Label("Chia sẻ hướng dẫn cho AI", systemImage: "square.and.arrow.up") } }
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.3.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -256,4 +264,134 @@ struct RunViePNIntent: AppIntent {
 }
 struct ViePNAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] { AppShortcut(intent: OpenViePNIntent(), phrases: ["Open \(.applicationName)"], shortTitle: "Mở ViePN", systemImageName: "bolt.circle") }
+}
+
+
+struct WorkflowMap: View {
+    @Binding var flow: Workflow
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Label("Đầu vào", systemImage: "arrow.down.circle").font(.headline).padding()
+                ForEach(flow.steps) { step in
+                    if let index = flow.steps.firstIndex(where: { $0.id == step.id }) {
+                        Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 2, height: 22)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(String(format: "%02d", index + 1)).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                Image(systemName: step.action.needsApproval ? "lock.shield" : "bolt.circle").foregroundStyle(accent)
+                                Text(step.action.title).font(.headline)
+                                Spacer()
+                                Button { if let i = flow.steps.firstIndex(where: { $0.id == step.id }), i > 0 { flow.steps.swapAt(i, i - 1) } } label: { Image(systemName: "chevron.up") }.disabled(index == 0).accessibilityLabel("Di chuyển lên")
+                                Button { if let i = flow.steps.firstIndex(where: { $0.id == step.id }), i + 1 < flow.steps.count { flow.steps.swapAt(i, i + 1) } } label: { Image(systemName: "chevron.down") }.disabled(index + 1 == flow.steps.count).accessibilityLabel("Di chuyển xuống")
+                            }.buttonStyle(.borderless)
+                            if !step.value.isEmpty { Text(step.value).font(.caption).lineLimit(4).textSelection(.enabled) }
+                            if [.ifContainsSkip, .ifEqualsSkip].contains(step.action) { Label("Sai → bỏ qua \(step.extra) bước", systemImage: "arrow.triangle.branch").font(.caption).foregroundStyle(.orange) }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                }
+                Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 2, height: 22)
+                Label("Kết quả", systemImage: "checkmark.circle").font(.headline).padding()
+                if flow.steps.contains(where: { [.ifContainsSkip, .ifEqualsSkip].contains($0.action) }) {
+                    Text("Sau khi di chuyển bước, hãy kiểm tra lại các điều kiện bỏ qua.").font(.caption).foregroundStyle(.orange).padding()
+                }
+            }.padding()
+        }.navigationTitle("Sơ đồ workflow")
+    }
+}
+struct DiagnosticsView: View {
+    let flow: Workflow
+    @State private var input = ""
+    @State private var report = ""
+    @State private var busy = false
+    var body: some View {
+        Form {
+            Section("Kiểm tra cấu trúc") {
+                let warnings = WorkflowDiagnostics.warnings(flow)
+                if warnings.isEmpty { Label("Không phát hiện cảnh báo cấu trúc", systemImage: "checkmark.circle").foregroundStyle(.green) }
+                ForEach(warnings.indices, id: \.self) { i in Text(warnings[i]).foregroundStyle(.orange) }
+            }
+            Section("Mô phỏng offline") {
+                TextField("Đầu vào mẫu", text: $input, axis: .vertical).lineLimit(3...8)
+                Button { simulate() } label: { Label(busy ? "Đang mô phỏng" : "Chạy thử", systemImage: "play.circle") }.disabled(busy)
+                Text("Không đọc/ghi clipboard, mở URL hoặc gửi request. Không gửi dữ liệu cho AI.").font(.caption).foregroundStyle(.secondary)
+            }
+            if !report.isEmpty { Section("Kết quả / lỗi") { Text(report).textSelection(.enabled) } }
+        }.navigationTitle("Plugin Debugger")
+    }
+    func simulate() {
+        busy = true; report = ""
+        let sample = input; let workflow = flow
+        Task {
+            defer { busy = false }
+            do { let result = try await WorkflowDiagnostics.simulate(workflow, input: sample); report = "Đã chạy \(result.trace.count) bước.\n\n\(result.output)" }
+            catch { report = error.localizedDescription }
+        }
+    }
+}
+struct RepairView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("endpoint") private var endpoint = "https://api.openai.com/v1/chat/completions"
+    @AppStorage("model") private var model = "gpt-4.1-mini"
+    let original: Workflow
+    let apply: (Workflow) -> Void
+    @State private var issue = ""
+    @State private var draft: Workflow?
+    @State private var error = ""
+    @State private var busy = false
+    @State private var confirmed = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Vấn đề cần sửa") {
+                    TextField("Mô tả lỗi hoặc thay đổi mong muốn", text: $issue, axis: .vertical).lineLimit(3...6)
+                    Text("Tên, mô tả và mọi tham số workflow sẽ được gửi tới endpoint AI đã cấu hình. Không gửi đầu vào chạy thử hoặc đọc clipboard. Hãy xóa khóa API, mật khẩu và dữ liệu riêng tư trong tham số trước khi gửi.").font(.caption).foregroundStyle(.secondary)
+                    Toggle("Tôi đã kiểm tra dữ liệu gửi đi", isOn: $confirmed)
+                    Button("Gửi workflow để AI đề xuất sửa") { repair() }.disabled(busy || !confirmed || issue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || issue.count > 4000)
+                    if busy { ProgressView() }
+                }
+                Section("Hiện tại") { ForEach(original.steps) { step in VStack(alignment: .leading) { Text(step.action.title); if !step.value.isEmpty { Text(step.value).font(.caption) }; if !step.extra.isEmpty { Text(step.extra).font(.caption) } } } }
+                if let draft {
+                    Section("Bản đề xuất — chưa lưu") {
+                        Text(draft.name).font(.headline)
+                        ForEach(draft.steps) { step in VStack(alignment: .leading) { Label(step.action.title, systemImage: step.action.needsApproval ? "lock.shield" : "bolt.circle"); if !step.value.isEmpty { Text(step.value).font(.caption) }; if !step.extra.isEmpty { Text(step.extra).font(.caption) } } }
+                        Button("Áp dụng vào trình chỉnh sửa") {
+                            var updated = draft; updated.id = original.id; updated.plugin = original.plugin
+                            apply(updated); dismiss()
+                        }
+                    }
+                }
+                if !error.isEmpty { Section("Lỗi") { Text(error).foregroundStyle(.orange) } }
+            }.navigationTitle("AI Repair").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
+        }
+    }
+    func repair() {
+        busy = true; error = ""; draft = nil; confirmed = false
+        let request = issue
+        Task {
+            defer { busy = false }
+            do {
+                var source = original; source.plugin = nil
+                let json = String(decoding: try JSONEncoder().encode(source), as: UTF8.self)
+                guard json.utf8.count <= 60_000 else { throw FlowError.invalid("Workflow quá dài để gửi sửa AI.") }
+                draft = try await AIService.generate(prompt: "Đề xuất sửa workflow JSON sau, giữ chức năng cần thiết. Không thực thi. Yêu cầu: \(request)\nWorkflow:\n\(json)", endpoint: endpoint, model: model, key: Vault.read(endpoint))
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+struct ActionCatalogView: View {
+    @State private var search = ""
+    var body: some View {
+        List {
+            Section { Text("\(Action.allCases.count) hành động hỗ trợ. Plugin cũ schema 1 tiếp tục chạy; plugin dùng hành động mới cần app 0.3.0 trở lên.").font(.caption) }
+            ForEach(Action.allCases.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.rawValue.localizedCaseInsensitiveContains(search) }, id: \.self) { action in
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(action.title, systemImage: action.needsApproval ? "lock.shield" : "bolt.circle").font(.headline)
+                    Text(action.rawValue).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                    if let label = action.parameterLabel { Text("value: \(label)").font(.caption) }
+                    if let label = action.extraLabel { Text("extra: \(label)").font(.caption) }
+                }
+            }
+        }.searchable(text: $search, prompt: "Tìm hành động").navigationTitle("Action Library")
+    }
 }
