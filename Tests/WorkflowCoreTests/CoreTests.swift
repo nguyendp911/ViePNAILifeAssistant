@@ -321,3 +321,42 @@ final class NotificationAutomationTests: XCTestCase {
     }
     func testSpeakNeedsApproval() { XCTAssertTrue(Action.speakText.needsApproval) }
 }
+
+
+final class HomeScreenProfileTests: XCTestCase {
+    private let png = Data(base64Encoded:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC2sAAAAASUVORK5CYII=")!
+    func testProfileOnlyContainsRemovableClips() throws {
+        let id = UUID()
+        let data = try HomeScreenProfile.encode([.init(workflowID:id,label:"Chi tiêu & Nhật ký",iconPNG:png)])
+        let obj = try XCTUnwrap(PropertyListSerialization.propertyList(from:data,options:[],format:nil) as? [String:Any])
+        XCTAssertEqual(obj["PayloadType"] as? String,"Configuration")
+        XCTAssertEqual(obj["PayloadRemovalDisallowed"] as? Bool,false)
+        let payloads = try XCTUnwrap(obj["PayloadContent"] as? [[String:Any]])
+        XCTAssertEqual(payloads.count,1)
+        let clip = try XCTUnwrap(payloads.first)
+        XCTAssertEqual(clip["PayloadType"] as? String,"com.apple.webClip.managed")
+        XCTAssertEqual(clip["Label"] as? String,"Chi tiêu & Nhật ký")
+        XCTAssertEqual(clip["IsRemovable"] as? Bool,true)
+        XCTAssertEqual(clip["Icon"] as? Data,png)
+        XCTAssertNil(clip["TargetApplicationBundleIdentifier"])
+        let url = try XCTUnwrap(URL(string:try XCTUnwrap(clip["URL"] as? String)))
+        XCTAssertEqual(try WorkflowLaunchLink.identifier(from:url),id)
+    }
+    func testBatchUniquePayloads() throws {
+        let clips = (0..<3).map { HomeScreenClip(workflowID:UUID(),label:"Plugin \($0)",iconPNG:png) }
+        let data = try HomeScreenProfile.encode(clips)
+        let obj = try XCTUnwrap(PropertyListSerialization.propertyList(from:data,options:[],format:nil) as? [String:Any])
+        let payloads = try XCTUnwrap(obj["PayloadContent"] as? [[String:Any]])
+        XCTAssertEqual(Set(payloads.compactMap { $0["PayloadUUID"] as? String }).count,3)
+        XCTAssertEqual(payloads.compactMap { $0["URL"] as? String },clips.map { WorkflowLaunchLink.url(for:$0.workflowID).absoluteString })
+    }
+    func testInvalidProfiles() {
+        let id = UUID()
+        XCTAssertThrowsError(try HomeScreenProfile.encode([]))
+        XCTAssertThrowsError(try HomeScreenProfile.encode([.init(workflowID:id,label:" ",iconPNG:png)]))
+        XCTAssertThrowsError(try HomeScreenProfile.encode([.init(workflowID:id,label:"A",iconPNG:Data("bad".utf8))]))
+        let clip = HomeScreenClip(workflowID:id,label:"A",iconPNG:png)
+        XCTAssertThrowsError(try HomeScreenProfile.encode([clip,clip]))
+        XCTAssertThrowsError(try HomeScreenProfile.encode((0..<21).map { HomeScreenClip(workflowID:UUID(),label:"P \($0)",iconPNG:png) }))
+    }
+}

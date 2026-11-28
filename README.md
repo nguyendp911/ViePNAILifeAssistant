@@ -68,3 +68,10 @@ Chưa có vòng lặp tác vụ, đồ thị node tự do, đa phương tiện, 
 - Không thêm Bundle ID, extension hay listener Notification Center.
 
 Build 54, marketing version 0.6.0. Chưa xác minh iOS build/App Intent/giọng đọc/thông báo thật.
+
+## V0.6.1 — Home Screen Studio
+- Từ menu từng plugin → Đưa ra màn hình chính: sửa tên, theme (6), icon (8), style (gradient/solid/minimal), chọn ảnh PhotosPicker, preview PNG 180x180, AI đề xuất theme/icon qua provider text đã có. AI không sinh ảnh mới, không gửi ảnh cá nhân.
+- Batch: chọn tối đa 20 plugin, tạo một file .mobileconfig chỉ chứa Web Clip có thể gỡ; icon mặc định theo plugin. Xuất/Share file; người dùng tải qua Mail hoặc Safari và xác nhận cài trong Settings. Không MDM, VPN, chứng chỉ, restrictions hay tự cài profile. Profile không ký. Deep link custom scheme từ Web Clip cài thủ công chưa xác minh; TargetApplicationBundleIdentifier chỉ dùng MDM nên cố ý không thêm. Không đảm bảo Web Clip mở app trên mọi iOS. 
+- Quick Actions native: ghim tối đa 4 plugin, nhấn giữ icon ViePN; SceneDelegate xử lý cold/warm launch bằng UUID, không chạy tác vụ tự động. Không cần profile hoặc Apple Shortcuts. Giữ fallback Apple Shortcuts cũ.
+- Giữ Bundle ID com.viepn.ailife, build 55, version 0.6.1. SDK vẫn 0.6.0 / 67 action. Chưa kiểm thử build hoặc thiết bị iOS.
+- Apple references: https://developer.apple.com/documentation/devicemanagement/webclip ; https://support.apple.com/en-us/102400 ; https://developer.apple.com/documentation/uikit/add-home-screen-quick-actions .

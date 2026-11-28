@@ -7,8 +7,10 @@ import AppIntents
 import Vision
 import ImageIO
 import AVFoundation
+import PhotosUI
 
 @main struct ViePNApp: App {
+    @UIApplicationDelegateAdaptor(ViePNLauncherDelegate.self) private var launcherDelegate
     @StateObject private var store = FlowStore()
     var body: some Scene { WindowGroup { Home().environmentObject(store).preferredColorScheme(.dark) } }
 }
@@ -18,12 +20,15 @@ import AVFoundation
     @Published var error = ""
     @Published var pendingPlugin: PluginPackage?
     @Published var launchFlow: Workflow?
+    @Published var quickPins: [UUID] = LauncherPins.load()
+    func toggleQuickPin(_ id: UUID) { if quickPins.contains(id) { quickPins.removeAll { $0 == id } } else { quickPins.insert(id, at: 0); quickPins = Array(quickPins.prefix(4)) }; LauncherPins.save(quickPins); refreshQuickActions() }
+    func refreshQuickActions() { LauncherPins.publish(quickPins, flows: flows) }
     func openWorkflow(_ id: UUID) { do { launchFlow = try WorkflowLaunchLink.resolve(id, in: flows) } catch { self.error = error.localizedDescription } }
     func preparePlugin(_ data: Data) throws { pendingPlugin = try PluginPackage.decode(data) }
     func install(_ package: PluginPackage) throws {
         let updated = try package.install(into: flows)
         try JSONEncoder().encode(updated).write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        flows = updated
+        flows = updated; refreshQuickActions()
     }
     static var file: URL { URL.documentsDirectory.appendingPathComponent("workflows.json") }
     init() {
@@ -105,6 +110,9 @@ struct Home: View {
             NavigationStack { PluginGallery() }.tabItem { Label("Khám phá", systemImage: "square.grid.2x2") }.tag(3)
             NavigationStack { SettingsView() }.tabItem { Label("Cài đặt", systemImage: "gearshape") }.tag(2)
         }.tint(accent)
+        .onAppear { store.refreshQuickActions() }
+        .onChange(of: store.flows) { _, _ in store.refreshQuickActions() }
+        .onChange(of: store.quickPins) { _, _ in store.refreshQuickActions() }
         .sheet(item: $store.pendingPlugin) { PluginReview(package: $0).environmentObject(store) }
         .fullScreenCover(item: $store.launchFlow) { RunnerView(flow: $0) }
         .onOpenURL { url in
@@ -131,6 +139,7 @@ struct LibraryView: View {
     @EnvironmentObject var store: FlowStore
     @State private var editing: Workflow?
     @State private var homeSetup: Workflow?
+    @State private var batchSetup = false
     @State private var search = ""
     @State private var importing = false
     @State private var deleting: Workflow?
@@ -145,10 +154,11 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 10) { Label("VIEPN / AUTOMATION", systemImage: "bolt.horizontal.circle").font(.caption.monospaced()).foregroundStyle(accent); Text("Mọi việc,\nmột chạm.").font(.system(size: 38, weight: .bold, design: .rounded)); Text("\(store.flows.count) quy trình trong thư viện").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).padding(24).background(.linearGradient(colors: [Color.blue.opacity(0.28), Color.indigo.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 28))
                 Button { importing = true } label: { Label("Thêm plugin từ file", systemImage: "shippingbox.and.arrow.backward").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
                 Button { urlImport = true } label: { Label("Nhập plugin từ URL HTTPS", systemImage: "link").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { batchSetup = true } label: { Label("Home Screen Studio · nhiều biểu tượng", systemImage: "square.grid.2x2").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
                 TextField("Tìm phím tắt", text: $search).textFieldStyle(.roundedBorder)
                 ForEach(filtered) { flow in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack { Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill").foregroundStyle(flow.appearance?.theme.tint ?? accent).frame(width: 38, height: 38).background((flow.appearance?.theme.tint ?? accent).opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Đưa ra màn hình chính", systemImage: "plus.app") { homeSetup = flow }; Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Nhân bản", systemImage: "plus.square.on.square") { var copy = flow; copy.id = UUID(); copy.plugin = nil; copy.name = String((flow.name + " - Bản sao").prefix(120)); store.save(copy) }; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
+                        HStack { Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill").foregroundStyle(flow.appearance?.theme.tint ?? accent).frame(width: 38, height: 38).background((flow.appearance?.theme.tint ?? accent).opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Đưa ra màn hình chính", systemImage: "plus.app") { homeSetup = flow }; Button(store.quickPins.contains(flow.id) ? "Bỏ ghim mở nhanh" : "Ghim mở nhanh", systemImage: "pin") { store.toggleQuickPin(flow.id) }; Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Nhân bản", systemImage: "plus.square.on.square") { var copy = flow; copy.id = UUID(); copy.plugin = nil; copy.name = String((flow.name + " - Bản sao").prefix(120)); store.save(copy) }; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
                         Text(flow.summary).font(.subheadline).foregroundStyle(.secondary)
                         Button {store.openWorkflow(flow.id)} label: {Label("Chạy phím tắt", systemImage: "play.fill").frame(maxWidth: .infinity)}.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                     }.padding(16).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
@@ -157,7 +167,8 @@ struct LibraryView: View {
         }.navigationTitle("Phím tắt").toolbar { ToolbarItemGroup(placement: .topBarTrailing) { Button {importing = true} label: {Image(systemName: "square.and.arrow.down")}; Button {editing = Workflow(name: "Phím tắt mới", steps: [.init(action: .text)])} label: {Image(systemName: "plus.circle.fill")} } }
         .sheet(item: $editing) { EditorView(flow: $0) {store.save($0)} }
         .sheet(isPresented: $urlImport) { URLPluginView { data in urlImport = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { do { try store.preparePlugin(data) } catch { store.error = error.localizedDescription } } } }
-        .sheet(item: $homeSetup) { HomeScreenSetup(flow: $0) }
+        .sheet(item: $homeSetup) { LauncherStudio(flow: $0) }
+        .sheet(isPresented: $batchSetup) { LauncherStudio(flow: nil) }
         .confirmationDialog("Xóa phím tắt và dữ liệu riêng của nó?", isPresented: Binding(get: {deleting != nil}, set: {if !$0 {deleting = nil}}), titleVisibility: .visible) { Button("Xóa", role: .destructive) {if let flow = deleting {store.remove(flow.id)}; deleting = nil} }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.viepnPlugin, .json, .plainText]) { result in do {
             let url = try result.get(); let data = try readImport(url)
@@ -248,7 +259,7 @@ struct SettingsView: View {
         Section("Tích hợp iOS") {ShortcutsLink(); Text("Đưa từng plugin ra màn hình chính từ menu của plugin. Hành động Mở plugin ViePN chọn theo ID ổn định; không tự chạy tác vụ.").font(.caption); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
         Section("Smart Notification Automation") { NavigationLink { NotificationSetupView() } label: { Label("Thiết lập thông báo & đọc tiền", systemImage: "bell.badge") } }
         Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; NavigationLink { SDKExportView() } label: { Label("Xuất bộ hướng dẫn AI & SDK", systemImage: "square.and.arrow.up") } }
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.6.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.6.1"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -1187,5 +1198,220 @@ struct NotificationSetupView: View {
     func test() {
         busy = true; error = ""; output = ""; let text = sample
         Task { defer { busy = false }; do { output = try await NotificationAutomation.process(NotificationTemplates.workflow,body:text) } catch { self.error = error.localizedDescription } }
+    }
+}
+
+
+// Native quick actions share the existing validated foreground launch path.
+@MainActor enum LauncherPins {
+    static let key = "viepn.home.quickPins"
+    static let type = "com.viepn.ailife.openPlugin"
+    static func load() -> [UUID] { (UserDefaults.standard.stringArray(forKey:key) ?? []).compactMap { UUID(uuidString:$0) } }
+    static func save(_ pins: [UUID]) { UserDefaults.standard.set(pins.map(\.uuidString),forKey:key) }
+    static func publish(_ pins: [UUID], flows: [Workflow]) {
+        UIApplication.shared.shortcutItems = pins.compactMap { id in
+            guard let flow = flows.first(where: { $0.id == id }) else { return nil }
+            return UIApplicationShortcutItem(type:type, localizedTitle:String(flow.name.prefix(40)), localizedSubtitle:"Mở plugin ViePN", icon:UIApplicationShortcutIcon(systemImageName:flow.appearance?.icon.symbol ?? "bolt.fill"),userInfo:["id": id.uuidString as NSString])
+        }.prefix(4).map { $0 }
+    }
+    static func handle(_ item: UIApplicationShortcutItem) -> Bool {
+        guard item.type == type, let raw = item.userInfo?["id"] as? String, let id = UUID(uuidString:raw) else { return false }
+        ShortcutLaunchRequest.request(id); return true
+    }
+}
+@MainActor final class ViePNLauncherDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name:nil,sessionRole:connectingSceneSession.role)
+        if connectingSceneSession.role == .windowApplication { config.delegateClass = ViePNLauncherSceneDelegate.self }
+        return config
+    }
+    func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(LauncherPins.handle(shortcutItem))
+    }
+}
+@MainActor final class ViePNLauncherSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let item = connectionOptions.shortcutItem { _ = LauncherPins.handle(item) }
+    }
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(LauncherPins.handle(shortcutItem))
+    }
+}
+
+enum LauncherIconStyle: String, CaseIterable, Identifiable {
+    case gradient, solid, minimal
+    var id: String { rawValue }
+    var title: String { switch self { case .gradient: return "Gradient"; case .solid: return "Solid"; case .minimal: return "Minimal" } }
+}
+@MainActor enum LauncherIconRenderer {
+    static func render(theme: PluginTheme, icon: PluginIcon, style: LauncherIconStyle) throws -> Data {
+        let size = CGSize(width:180,height:180)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let tint = UIColor(theme.tint)
+        let image = UIGraphicsImageRenderer(size:size,format:format).image { ctx in
+            let bounds = CGRect(origin:.zero,size:size)
+            let bg = UIColor(red:0.045,green:0.065,blue:0.11,alpha:1)
+            (style == .solid ? tint : bg).setFill(); ctx.fill(bounds)
+            if style == .gradient {
+                let colors = [tint.cgColor,bg.cgColor] as CFArray
+                if let gradient = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors,locations:[0,1]) {
+                    ctx.cgContext.drawLinearGradient(gradient,start:CGPoint(x:0,y:0),end:CGPoint(x:180,y:180),options:[])
+                }
+            }
+            let config = UIImage.SymbolConfiguration(pointSize:76,weight:.semibold)
+            let color = style == .minimal ? tint : UIColor.white
+            if let symbol = UIImage(systemName:icon.symbol,withConfiguration:config)?.withTintColor(color,renderingMode:.alwaysOriginal) {
+                let factor = min(94 / symbol.size.width,94 / symbol.size.height)
+                let w = symbol.size.width*factor, h = symbol.size.height*factor
+                symbol.draw(in:CGRect(x:(180-w)/2,y:(180-h)/2,width:w,height:h))
+            }
+        }
+        guard let data = image.pngData(), data.count <= 256_000 else { throw FlowError.invalid("Icon quá lớn.") }; return data
+    }
+    static func photo(_ data: Data) throws -> Data {
+        guard data.count <= 20_000_000,
+              let source = CGImageSourceCreateWithData(data as CFData,nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:720] as CFDictionary) else { throw FlowError.invalid("Ảnh không hợp lệ hoặc quá 20 MB.") }
+        let ui = UIImage(cgImage:image)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size:CGSize(width:180,height:180),format:format).image { ctx in
+            UIColor.black.setFill(); ctx.fill(CGRect(x:0,y:0,width:180,height:180))
+            let scale = max(180/ui.size.width,180/ui.size.height)
+            let w = ui.size.width*scale, h = ui.size.height*scale
+            ui.draw(in:CGRect(x:(180-w)/2,y:(180-h)/2,width:w,height:h))
+        }
+        guard let png = rendered.pngData(), png.count <= 256_000 else { throw FlowError.invalid("Không thể tạo PNG icon.") }; return png
+    }
+}
+struct LauncherProfileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [UTType(filenameExtension:"mobileconfig") ?? .xml] }
+    var data: Data
+    init(data:Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
+}
+struct LauncherStudio: View {
+    @EnvironmentObject var store: FlowStore
+    @Environment(\.dismiss) private var dismiss
+    let flow: Workflow?
+    @State private var selected: Set<UUID> = []
+    @State private var name: String
+    @State private var theme: PluginTheme
+    @State private var icon: PluginIcon
+    @State private var style: LauncherIconStyle = .gradient
+    @State private var photo: PhotosPickerItem?
+    @State private var customPNG: Data?
+    @State private var previewPNG: Data?
+    @State private var error = ""
+    @State private var exported: URL?
+    @State private var document: LauncherProfileDocument?
+    @State private var exporting = false
+    @State private var fallback = false
+    @State private var designing = false
+    @AppStorage("endpoint") private var endpoint = "https://api.openai.com/v1/chat/completions"
+    @AppStorage("model") private var model = "gpt-4.1-mini"
+    init(flow: Workflow?) {
+        self.flow = flow
+        _name = State(initialValue:String((flow?.name ?? "").prefix(40)))
+        _theme = State(initialValue:flow?.appearance?.theme ?? .midnight)
+        _icon = State(initialValue:flow?.appearance?.icon ?? .bolt)
+    }
+    var body: some View {
+        NavigationStack { Form {
+            if let flow {
+                Section("Biểu tượng") {
+                    VStack(spacing:8) {
+                        if let data = customPNG ?? previewPNG, let image = UIImage(data:data) {
+                            Image(uiImage:image).resizable().frame(width:88,height:88).clipShape(RoundedRectangle(cornerRadius:20))
+                        }
+                        Text(name).font(.caption)
+                    }.frame(maxWidth:.infinity).padding(12)
+                    TextField("Tên hiển thị",text:$name)
+                    Picker("Theme",selection:$theme) { ForEach(PluginTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) } }
+                    Picker("Biểu tượng",selection:$icon) { ForEach(PluginIcon.allCases,id:\.self) { Label($0.rawValue,systemImage:$0.symbol).tag($0) } }
+                    Picker("Bộ sưu tập",selection:$style) { ForEach(LauncherIconStyle.allCases) { Text($0.title).tag($0) } }
+                    PhotosPicker(selection:$photo,matching:.images) { Label("Dùng ảnh cá nhân",systemImage:"photo") }
+                    if customPNG != nil { Button("Dùng lại icon thiết kế") { customPNG = nil; photo = nil; refreshPreview() } }
+                    Button { suggest() } label: { Label(designing ? "Đang đề xuất…" : "AI đề xuất kiểu icon",systemImage:"sparkles") }.disabled(designing)
+                    Text("AI gửi tên plugin tới provider đã cấu hình để đề xuất theme/icon; không gửi ảnh cá nhân. Không phải tạo ảnh AI.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Mở nhanh native") {
+                    Button(store.quickPins.contains(flow.id) ? "Bỏ ghim" : "Ghim vào menu icon ViePN",systemImage:"pin") { store.toggleQuickPin(flow.id) }
+                    Text("Nhấn giữ biểu tượng ViePN trên màn hình chính để chọn plugin. Tối đa 4 plugin ghim gần nhất, không cần cấu hình hoặc Apple Shortcuts.").font(.caption)
+                }
+            } else {
+                Section("Chọn tối đa 20 plugin") {
+                    ForEach(store.flows) { item in
+                        Button { if selected.contains(item.id) { selected.remove(item.id) } else if selected.count < 20 { selected.insert(item.id) } } label: {
+                            HStack { Label(item.name,systemImage:item.appearance?.icon.symbol ?? "bolt.fill"); Spacer(); Image(systemName:selected.contains(item.id) ? "checkmark.circle.fill" : "circle") }
+                        }.buttonStyle(.plain)
+                    }
+                    Text("Mỗi icon dùng theme và biểu tượng mặc định của plugin.")
+                }
+            }
+            Section("Web Clip — thử nghiệm") {
+                Text("Xuất cấu hình .mobileconfig chỉ có biểu tượng có thể gỡ. Không đăng ký MDM, không cài chứng chỉ, VPN hoặc quyền quản lý. iOS có thể không mở được deep link từ Web Clip cài thủ công; chưa được kiểm thử thiết bị.").font(.caption).foregroundStyle(.secondary)
+                Button("Tạo cấu hình Web Clip",systemImage:"plus.app") { createProfile() }.disabled(flow == nil && selected.isEmpty)
+                if let exported {
+                    ShareLink(item:exported) { Label("Chia sẻ cấu hình .mobileconfig",systemImage:"square.and.arrow.up") }
+                    Button("Lưu vào Files",systemImage:"folder") { exporting = true }
+                    Text("Nếu iOS không nhận file từ Files, gửi file cho chính bạn qua Mail hoặc tải từ trang HTTPS tin cậy bằng Safari. Sau khi tải, mở Cài đặt → Hồ sơ đã tải về (hoặc Cài đặt chung → VPN & Quản lý thiết bị), kiểm tra nội dung Web Clip rồi tự xác nhận cài. Có thể gỡ hồ sơ tại đây.").font(.caption)
+                }
+            }
+            if let flow {
+                Section("Phương án dự phòng") {
+                    Button("Hướng dẫn Apple Phím tắt") { fallback = true }
+                    ShareLink(item:WorkflowLaunchLink.url(for:flow.id).absoluteString) { Label("Chia sẻ deep link",systemImage:"link") }
+                }
+            }
+            if !error.isEmpty { Section { Text(error).foregroundStyle(.orange) } }
+        }.navigationTitle("Home Screen Studio").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Đóng") { dismiss() } } }
+        .onAppear { refreshPreview() }
+        .onChange(of:theme) { _,_ in refreshPreview() }
+        .onChange(of:icon) { _,_ in refreshPreview() }
+        .onChange(of:style) { _,_ in refreshPreview() }
+        .task(id:photo) {
+            guard let photo else { return }
+            do { guard let data = try await photo.loadTransferable(type:Data.self) else { throw FlowError.invalid("Không đọc được ảnh.") }; let png = try LauncherIconRenderer.photo(data); try Task.checkCancellation(); customPNG = png }
+            catch is CancellationError {} catch { self.error = error.localizedDescription }
+        }
+        .sheet(isPresented:$fallback) { if let flow { HomeScreenSetup(flow:flow) } }
+        .fileExporter(isPresented:$exporting,document:document,contentType:UTType(filenameExtension:"mobileconfig") ?? .xml,defaultFilename:"ViePN-HomeScreen.mobileconfig") { result in if case .failure(let failure) = result { error = failure.localizedDescription } }
+        }
+    }
+    func refreshPreview() { do { previewPNG = try LauncherIconRenderer.render(theme:theme,icon:icon,style:style) } catch { self.error = error.localizedDescription } }
+    func createProfile() {
+        error = ""; exported = nil; document = nil
+        do {
+            let clips: [HomeScreenClip]
+            if let flow {
+                let png = try customPNG ?? LauncherIconRenderer.render(theme:theme,icon:icon,style:style)
+                clips = [.init(workflowID:flow.id,label:name,iconPNG:png)]
+            } else {
+                clips = try store.flows.filter { selected.contains($0.id) }.map { f in
+                    .init(workflowID:f.id,label:String(f.name.prefix(40)),iconPNG:try LauncherIconRenderer.render(theme:f.appearance?.theme ?? .midnight,icon:f.appearance?.icon ?? .bolt,style:.gradient))
+                }
+            }
+            let data = try HomeScreenProfile.encode(clips)
+            document = .init(data:data)
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ViePN-Launcher-" + UUID().uuidString,isDirectory:true)
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            let url = dir.appendingPathComponent("ViePN-HomeScreen.mobileconfig")
+            try data.write(to:url,options:[.atomic,.completeFileProtection]); exported = url
+        } catch { self.error = error.localizedDescription }
+    }
+    func suggest() {
+        guard let flow else { return }
+        designing = true; error = ""
+        let prompt = "Return ONLY JSON with theme (midnight/ocean/jade/rose/amber/violet) and icon (bolt/wallet/notebook/checklist/camera/chart/heart/sparkles). Suggest a visual style for plugin named: " + flow.name
+        Task {
+            defer { designing = false }
+            do {
+                let raw = try await AIService.processText(instruction:prompt,input:"",endpoint:endpoint,model:model,key:Vault.read(endpoint))
+                struct Suggestion: Decodable { let theme: PluginTheme; let icon: PluginIcon }
+                let suggestion = try JSONDecoder().decode(Suggestion.self,from:Data(raw.utf8))
+                theme = suggestion.theme; icon = suggestion.icon; customPNG = nil; photo = nil; refreshPreview()
+            } catch { self.error = error.localizedDescription }
+        }
     }
 }

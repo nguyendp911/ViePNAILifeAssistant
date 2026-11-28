@@ -704,3 +704,47 @@ public enum NotificationAutomation {
         return result.output
     }
 }
+
+
+/// Export only removable Web Clips. No MDM enrollment, certificates, VPN or restrictions.
+public struct HomeScreenClip {
+    public let workflowID: UUID
+    public let label: String
+    public let iconPNG: Data
+    public init(workflowID: UUID, label: String, iconPNG: Data) {
+        self.workflowID = workflowID; self.label = label; self.iconPNG = iconPNG
+    }
+}
+public enum HomeScreenProfile {
+    public static func encode(_ clips: [HomeScreenClip]) throws -> Data {
+        guard (1...20).contains(clips.count), Set(clips.map(\.workflowID)).count == clips.count else { throw FlowError.invalid("Chọn 1–20 plugin khác nhau.") }
+        let profileID = UUID().uuidString.lowercased()
+        var payloads: [[String: Any]] = []
+        for clip in clips {
+            let label = clip.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !label.isEmpty, label.count <= 40, !label.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+                  (8...256_000).contains(clip.iconPNG.count),
+                  clip.iconPNG.starts(with: [137,80,78,71,13,10,26,10]) else {
+                throw FlowError.invalid("Tên hoặc icon PNG không hợp lệ.")
+            }
+            let payloadID = UUID().uuidString.lowercased()
+            payloads.append([
+                "PayloadType": "com.apple.webClip.managed", "PayloadVersion": 1,
+                "PayloadIdentifier": "com.viepn.ailife.webclip." + profileID + "." + payloadID,
+                "PayloadUUID": payloadID, "PayloadDisplayName": label,
+                "Label": label, "URL": WorkflowLaunchLink.url(for: clip.workflowID).absoluteString,
+                "Icon": clip.iconPNG, "IsRemovable": true, "Precomposed": true, "FullScreen": false
+            ])
+        }
+        let profile: [String: Any] = [
+            "PayloadType": "Configuration", "PayloadVersion": 1,
+            "PayloadIdentifier": "com.viepn.ailife.webclips." + profileID,
+            "PayloadUUID": profileID, "PayloadDisplayName": "ViePN • Home Screen",
+            "PayloadDescription": "Removable launcher icons only. No device management or network settings.",
+            "PayloadOrganization": "ViePN", "PayloadRemovalDisallowed": false, "PayloadContent": payloads
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
+        guard data.count <= 8_000_000 else { throw FlowError.tooLarge }
+        return data
+    }
+}
