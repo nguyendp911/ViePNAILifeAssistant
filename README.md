@@ -52,3 +52,9 @@ Chưa có vòng lặp tác vụ, đồ thị node tự do, đa phương tiện, 
 - Plugin Database riêng từng workflow: 5 action, JSON atomic, file protection, 500 bản ghi/16 collection/800 KB. Dashboard số lượng, tổng, chart 7 bản ghi và dữ liệu mới. Quản lý, xóa và chia sẻ dữ liệu. Nhân bản không copy kho. Không cloud sync; tổng Double không thay thế kế toán.
 - AI Architect prompt tạo form, appearance, dashboard và steps; SDK Creator xuất .txt; repo có schema/validator. AI cần API key.
 - Giữ com.viepn.ailife, build 52. Không tạo App ID widget/Share Extension. Chưa xác minh build, test iPhone hay ký IPA.
+
+## V0.5.1 — Home Screen Launcher
+- Menu từng workflow → Đưa ra màn hình chính. Hướng dẫn mở Apple Shortcuts editor, chọn App Intent Mở plugin ViePN và plugin, sau đó Add to Home Screen. Tùy chỉnh icon/tên trong Apple Shortcuts.
+- Fallback URL viepnshortcuts://open/<installed-workflow-UUID>, copy từ màn hình hướng dẫn và dùng Open URLs trong Shortcuts. URL chỉ mở Runner, không tự chạy, không nhận lệnh hoặc input. File import vẫn dùng file URL.
+- UUID cài đặt ổn định khi đổi tên hoặc cập nhật, không dựa trên tên. Mất ID khi xóa/cài lại hoặc nhân bản; tạo lại shortcut nếu cần.
+- Không thêm widget/extension hoặc Bundle ID mới; iOS yêu cầu người dùng xác nhận thêm biểu tượng trong Apple Shortcuts. Build 53, version 0.5.1. Chưa xác minh App Intent discovery hoặc cold/warm launch trên iPhone.

@@ -252,3 +252,30 @@ final class MiniAppTests: XCTestCase {
         XCTAssertThrowsError(try Workflow(name:"Bad",steps:[.init(action:.dbSum,value:"notes",extra:"bad key")]).validate())
     }
 }
+
+
+final class HomeScreenLaunchTests: XCTestCase {
+    func testLinkRoundTrip() throws {
+        let id = UUID()
+        let url = WorkflowLaunchLink.url(for: id)
+        XCTAssertEqual(url.scheme, "viepnshortcuts")
+        XCTAssertEqual(try WorkflowLaunchLink.identifier(from: url), id)
+    }
+    func testRejectUntrustedRoutes() {
+        let id = UUID().uuidString
+        for text in ["https://open/\(id)", "viepnshortcuts://run/\(id)", "viepnshortcuts://open/\(id)?run=true", "viepnshortcuts://open/\(id)#fragment", "viepnshortcuts://open/\(id)/more", "viepnshortcuts://user@open/\(id)", "viepnshortcuts://open:80/\(id)", "viepnshortcuts://open/not-a-uuid"] {
+            XCTAssertThrowsError(try WorkflowLaunchLink.identifier(from: URL(string: text)!))
+        }
+    }
+    func testStableAfterRenameAndUpdate() throws {
+        let workflow = Workflow(name:"Before",steps:[.init(action:.showResult)])
+        let link = WorkflowLaunchLink.url(for: workflow.id)
+        var updated = workflow; updated.name = "After"
+        XCTAssertEqual(try WorkflowLaunchLink.resolve(WorkflowLaunchLink.identifier(from:link),in:[updated]).name,"After")
+    }
+    func testMissingAndDuplicateID() throws {
+        let workflow = Workflow(name:"Plugin",steps:[.init(action:.showResult)])
+        XCTAssertThrowsError(try WorkflowLaunchLink.resolve(workflow.id,in:[]))
+        XCTAssertThrowsError(try WorkflowLaunchLink.resolve(workflow.id,in:[workflow,workflow]))
+    }
+}

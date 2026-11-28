@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UIKit
 import UniformTypeIdentifiers
 import Security
@@ -16,6 +17,8 @@ import AVFoundation
     @Published var flows: [Workflow] = []
     @Published var error = ""
     @Published var pendingPlugin: PluginPackage?
+    @Published var launchFlow: Workflow?
+    func openWorkflow(_ id: UUID) { do { launchFlow = try WorkflowLaunchLink.resolve(id, in: flows) } catch { self.error = error.localizedDescription } }
     func preparePlugin(_ data: Data) throws { pendingPlugin = try PluginPackage.decode(data) }
     func install(_ package: PluginPackage) throws {
         let updated = try package.install(into: flows)
@@ -94,6 +97,7 @@ private let accent = Color(red: 0.43, green: 0.82, blue: 0.96)
 struct Home: View {
     @EnvironmentObject var store: FlowStore
     @State private var selection = 0
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack { LibraryView() }.tabItem { Label("Thư viện", systemImage: "square.stack.3d.up") }.tag(0)
@@ -102,14 +106,31 @@ struct Home: View {
             NavigationStack { SettingsView() }.tabItem { Label("Cài đặt", systemImage: "gearshape") }.tag(2)
         }.tint(accent)
         .sheet(item: $store.pendingPlugin) { PluginReview(package: $0).environmentObject(store) }
-        .onOpenURL { url in do { selection = 0; try store.preparePlugin(readImport(url)) } catch { store.error = error.localizedDescription } }
+        .fullScreenCover(item: $store.launchFlow) { RunnerView(flow: $0) }
+        .onOpenURL { url in
+            selection = 0
+            do {
+                if url.scheme?.lowercased() == WorkflowLaunchLink.scheme {
+                    store.openWorkflow(try WorkflowLaunchLink.identifier(from: url))
+                } else if url.isFileURL {
+                    try store.preparePlugin(readImport(url))
+                } else { throw FlowError.invalid("Liên kết không được hỗ trợ.") }
+            } catch { store.error = error.localizedDescription }
+        }
+        .onAppear { consumeShortcutRequest() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { consumeShortcutRequest() } }
+        .onReceive(NotificationCenter.default.publisher(for: ShortcutLaunchRequest.notification)) { _ in consumeShortcutRequest() }
         .alert("Thông báo", isPresented: Binding(get: {!store.error.isEmpty}, set: {if !$0 {store.error = ""}})) { Button("OK") {store.error = ""} } message: {Text(store.error)}
+    }
+    private func consumeShortcutRequest() {
+        guard let id = ShortcutLaunchRequest.consume() else { return }
+        selection = 0; store.openWorkflow(id)
     }
 }
 struct LibraryView: View {
     @EnvironmentObject var store: FlowStore
     @State private var editing: Workflow?
-    @State private var running: Workflow?
+    @State private var homeSetup: Workflow?
     @State private var search = ""
     @State private var importing = false
     @State private var deleting: Workflow?
@@ -127,16 +148,16 @@ struct LibraryView: View {
                 TextField("Tìm phím tắt", text: $search).textFieldStyle(.roundedBorder)
                 ForEach(filtered) { flow in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack { Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill").foregroundStyle(flow.appearance?.theme.tint ?? accent).frame(width: 38, height: 38).background((flow.appearance?.theme.tint ?? accent).opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Nhân bản", systemImage: "plus.square.on.square") { var copy = flow; copy.id = UUID(); copy.plugin = nil; copy.name = String((flow.name + " - Bản sao").prefix(120)); store.save(copy) }; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
+                        HStack { Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill").foregroundStyle(flow.appearance?.theme.tint ?? accent).frame(width: 38, height: 38).background((flow.appearance?.theme.tint ?? accent).opacity(0.13), in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(flow.name).font(.headline); Text("\(flow.steps.count) hành động" + (flow.plugin.map { " · Plugin v\($0.revision)" } ?? "")).font(.caption).foregroundStyle(.secondary) }; Spacer(); Menu { Button("Đưa ra màn hình chính", systemImage: "plus.app") { homeSetup = flow }; Button("Chỉnh sửa", systemImage: "pencil") {editing = flow}; Button("Nhân bản", systemImage: "plus.square.on.square") { var copy = flow; copy.id = UUID(); copy.plugin = nil; copy.name = String((flow.name + " - Bản sao").prefix(120)); store.save(copy) }; Button("Xuất plugin", systemImage: "shippingbox") { do { exportDocument = PluginDocument(data: try PluginPackage(workflow: flow).encode()); exportName = flow.name.replacingOccurrences(of: "/", with: "-"); exporting = true } catch { store.error = error.localizedDescription } }; if let data = try? JSONEncoder().encode(flow), let str = String(data: data, encoding: .utf8) { ShareLink(item: str) { Label("Chia sẻ JSON", systemImage: "square.and.arrow.up") } }; Button("Xóa", systemImage: "trash", role: .destructive) {deleting = flow} } label: {Image(systemName: "ellipsis.circle").font(.title2)} }
                         Text(flow.summary).font(.subheadline).foregroundStyle(.secondary)
-                        Button {running = flow} label: {Label("Chạy phím tắt", systemImage: "play.fill").frame(maxWidth: .infinity)}.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                        Button {store.openWorkflow(flow.id)} label: {Label("Chạy phím tắt", systemImage: "play.fill").frame(maxWidth: .infinity)}.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                     }.padding(16).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
                 }
             }.padding()
         }.navigationTitle("Phím tắt").toolbar { ToolbarItemGroup(placement: .topBarTrailing) { Button {importing = true} label: {Image(systemName: "square.and.arrow.down")}; Button {editing = Workflow(name: "Phím tắt mới", steps: [.init(action: .text)])} label: {Image(systemName: "plus.circle.fill")} } }
         .sheet(item: $editing) { EditorView(flow: $0) {store.save($0)} }
         .sheet(isPresented: $urlImport) { URLPluginView { data in urlImport = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { do { try store.preparePlugin(data) } catch { store.error = error.localizedDescription } } } }
-        .sheet(item: $running) { RunnerView(flow: $0) }
+        .sheet(item: $homeSetup) { HomeScreenSetup(flow: $0) }
         .confirmationDialog("Xóa phím tắt và dữ liệu riêng của nó?", isPresented: Binding(get: {deleting != nil}, set: {if !$0 {deleting = nil}}), titleVisibility: .visible) { Button("Xóa", role: .destructive) {if let flow = deleting {store.remove(flow.id)}; deleting = nil} }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.viepnPlugin, .json, .plainText]) { result in do {
             let url = try result.get(); let data = try readImport(url)
@@ -224,9 +245,9 @@ struct SettingsView: View {
             Button("Lưu API key vào Keychain") {message = Vault.save(key, endpoint: endpoint) ? "Đã lưu." : "Không thể lưu Keychain."}
             if !message.isEmpty {Text(message).font(.caption)}
         } header: {Text("AI Provider")} footer: {Text("Chỉ sử dụng endpoint tin cậy: API key và prompt sẽ được gửi tới URL này. API có thể phát sinh phí riêng. Đổi model nếu nhà cung cấp ngừng hỗ trợ model mặc định.")}
-        Section("Tích hợp iOS") {ShortcutsLink(); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
+        Section("Tích hợp iOS") {ShortcutsLink(); Text("Đưa từng plugin ra màn hình chính từ menu của plugin. Hành động Mở plugin ViePN chọn theo ID ổn định; không tự chạy tác vụ.").font(.caption); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
         Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; NavigationLink { SDKExportView() } label: { Label("Xuất bộ hướng dẫn AI & SDK", systemImage: "square.and.arrow.up") } }
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.5.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.5.1"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -988,5 +1009,109 @@ struct SDKExportView: View {
             Section("Bước tiếp theo") { Text("Gửi file hướng dẫn vào AI trên máy tính, yêu cầu xuất .viepnplugin, chuyển file sang iPhone và nhập qua Thư viện. SDK đầy đủ (JSON schema và validator Python) có trong repository.") }
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
         }.navigationTitle("SDK Creator").fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"ViePN-AI-SDK-0.5.0") { result in if case .failure(let error) = result { self.error = error.localizedDescription } }
+    }
+}
+
+
+// Persistent foreground request bridges App Intents and the SwiftUI scene, including cold launches.
+@MainActor enum ShortcutLaunchRequest {
+    static let notification = Notification.Name("ViePN.OpenInstalledWorkflow")
+    private static let key = "viepn.pendingWorkflowLaunch"
+    static func request(_ id: UUID) {
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+        NotificationCenter.default.post(name: notification, object: nil)
+    }
+    static func consume() -> UUID? {
+        let value = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        return value.flatMap { UUID(uuidString: $0) }
+    }
+}
+
+struct ViePNWorkflowEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Plugin ViePN"
+    static var defaultQuery = ViePNWorkflowQuery()
+    let id: UUID
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct ViePNWorkflowQuery: EntityStringQuery {
+    private func load() throws -> [ViePNWorkflowEntity] {
+        let file = URL.documentsDirectory.appendingPathComponent("workflows.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        let workflows = try JSONDecoder().decode([Workflow].self, from: Data(contentsOf: file))
+        return workflows.map { ViePNWorkflowEntity(id: $0.id, name: $0.name) }
+    }
+    func entities(for identifiers: [UUID]) async throws -> [ViePNWorkflowEntity] {
+        let all = try load()
+        return identifiers.compactMap { id in all.first { $0.id == id } }
+    }
+    func suggestedEntities() async throws -> [ViePNWorkflowEntity] { try load() }
+    func entities(matching string: String) async throws -> [ViePNWorkflowEntity] {
+        try load().filter { string.isEmpty || $0.name.localizedCaseInsensitiveContains(string) }
+    }
+}
+
+struct OpenInstalledViePNIntent: AppIntent {
+    static var title: LocalizedStringResource = "Mở plugin ViePN"
+    static var description = IntentDescription("Mở đúng giao diện plugin đã cài. Không tự thực hiện các hành động hoặc cấp quyền.")
+    static var openAppWhenRun: Bool = true
+    @Parameter(title: "Plugin") var plugin: ViePNWorkflowEntity
+    static var parameterSummary: some ParameterSummary { Summary("Mở \(\.$plugin)") }
+    @MainActor func perform() async throws -> some IntentResult {
+        let workflows = try JSONDecoder().decode([Workflow].self, from: Data(contentsOf: FlowStore.file))
+        _ = try WorkflowLaunchLink.resolve(plugin.id, in: workflows)
+        ShortcutLaunchRequest.request(plugin.id)
+        return .result()
+    }
+}
+
+struct HomeScreenSetup: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    let flow: Workflow
+    @State private var copied = false
+    @State private var error = ""
+    var url: URL { WorkflowLaunchLink.url(for: flow.id) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(spacing: 8) {
+                        Image(systemName: flow.appearance?.icon.symbol ?? "bolt.fill")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 76, height: 76)
+                            .background(LinearGradient(colors: [flow.appearance?.theme.tint ?? accent, (flow.appearance?.theme.tint ?? accent).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+                        Text(flow.name).font(.caption.weight(.medium)).lineLimit(2)
+                        Text("Minh họa biểu tượng trên màn hình chính").font(.caption2).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity).padding(20)
+                    Text("Thêm ra màn hình chính").font(.title2.bold())
+                    Text("Tạo một phím tắt Apple mở trực tiếp plugin này. Chọn tên và ảnh biểu tượng khi thêm ra màn hình chính; không cần cài IPA khác.").foregroundStyle(.secondary)
+                    instruction("1", "Tạo phím tắt Apple", "Mở trình tạo phím tắt từ nút bên dưới.")
+                    instruction("2", "Chọn hành động", "Tìm “Mở plugin ViePN”, chọn plugin “\(flow.name)”.")
+                    instruction("3", "Thêm biểu tượng", "Trong trình sửa phím tắt, mở Chi tiết hoặc menu tên phím tắt, chọn Thêm vào màn hình chính. Đặt tên và chọn icon rồi nhấn Thêm.")
+                    Button {
+                        guard let target = URL(string: "shortcuts://create-shortcut") else { return }
+                        openURL(target) { accepted in if !accepted { error = "Không mở được Phím tắt Apple. Hãy mở ứng dụng Phím tắt thủ công." } }
+                    } label: { Label("Mở trình tạo phím tắt Apple", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    Divider()
+                    Text("Phương án dự phòng: liên kết trực tiếp").font(.headline)
+                    Text("Nếu không thấy hành động ViePN, sao chép URL bên dưới, tạo phím tắt Apple có hành động Mở URL (Open URLs), dán URL và thêm ra màn hình chính.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(url.absoluteString).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    Button { UIPasteboard.general.string = url.absoluteString; copied = true } label: { Label(copied ? "Đã sao chép liên kết" : "Sao chép liên kết plugin", systemImage: copied ? "checkmark" : "doc.on.doc").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    Text("Biểu tượng mở màn hình chạy plugin; bạn vẫn nhập dữ liệu và xác nhận các hành động nhạy cảm. Đổi tên hoặc cập nhật plugin giữ ID không làm hỏng liên kết. Nếu xóa và cài lại, hãy tạo lại biểu tượng.").font(.caption).foregroundStyle(.secondary)
+                    if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+                }.padding(24)
+            }.navigationTitle("Màn hình chính").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Đóng") { dismiss() } } }
+        }
+    }
+    func instruction(_ number: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(number).font(.headline).frame(width: 28,height: 28).background(Color.accentColor.opacity(0.18), in: Circle())
+            VStack(alignment: .leading, spacing: 4) { Text(title).font(.headline); Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }
     }
 }

@@ -1,1 +1,1 @@
-v0.5.0: 44 XCTest methods (10 new). CI executes Swift tests and SDK preflight before unsigned IPA. Revision not run in Xcode/device; static checks only until CI completes. Persistence, dashboard and AI API require integration testing.
+v0.5.1: 48 XCTest methods (4 added for Home Screen routes). CI executes Swift tests and SDK preflight before unsigned IPA. Actual iOS build, App Intent discovery, Home Screen icon creation and device launch not verified in this environment.

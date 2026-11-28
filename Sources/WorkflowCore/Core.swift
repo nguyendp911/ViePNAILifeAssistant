@@ -572,3 +572,32 @@ public enum WorkflowOptimizer {
         copy.steps = steps; try copy.validate(); return copy
     }
 }
+
+
+/// Home Screen links identify installed workflows, never execute commands or accept arbitrary input.
+public enum WorkflowLaunchLink {
+    public static let scheme = "viepnshortcuts"
+    public static func url(for id: UUID) -> URL {
+        var components = URLComponents()
+        components.scheme = scheme; components.host = "open"; components.path = "/" + id.uuidString.lowercased()
+        // Fixed scheme, host and UUID path always produce a valid URL.
+        return components.url!
+    }
+    public static func identifier(from url: URL) throws -> UUID {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == scheme, c.host?.lowercased() == "open",
+              c.user == nil, c.password == nil, c.port == nil, c.query == nil, c.fragment == nil,
+              c.percentEncodedPath.count == 37, c.percentEncodedPath.hasPrefix("/"),
+              let id = UUID(uuidString: String(c.percentEncodedPath.dropFirst())) else {
+            throw FlowError.invalid("Liên kết phím tắt không hợp lệ.")
+        }
+        return id
+    }
+    public static func resolve(_ id: UUID, in workflows: [Workflow]) throws -> Workflow {
+        let matches = workflows.filter { $0.id == id }
+        guard matches.count == 1, let workflow = matches.first else {
+            throw FlowError.invalid("Phím tắt không còn trong thư viện hoặc ID không hợp lệ. Hãy tạo lại biểu tượng từ plugin đã cài.")
+        }
+        try workflow.validate(); return workflow
+    }
+}
