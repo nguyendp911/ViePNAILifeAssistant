@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "appVersion": "0.5.0",
+  "appVersion": "0.6.0",
   "actions": [
     {
       "id": "text",
@@ -556,6 +556,51 @@
       "title": "Bản ghi mới nhất",
       "description": "value: collection; trả JSON object fields hoặc lỗi nếu rỗng.",
       "minimumAppVersion": "0.5.0",
+      "valueParameter": true,
+      "extraParameter": false,
+      "requiresApproval": true
+    },
+    {
+      "id": "notificationReceived",
+      "title": "Nhận sự kiện thông báo",
+      "description": "Yêu cầu nội dung sự kiện đã truyền qua Apple Shortcuts hoặc nhập thử. Không tự lắng nghe.",
+      "minimumAppVersion": "0.6.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "notificationBody",
+      "title": "Nội dung thông báo",
+      "description": "Trả nội dung gốc được truyền vào.",
+      "minimumAppVersion": "0.6.0",
+      "valueParameter": false,
+      "extraParameter": false,
+      "requiresApproval": false
+    },
+    {
+      "id": "regexMatch",
+      "title": "Trích xuất Regex",
+      "description": "value: pattern giới hạn, extra: nhóm 0–9 (mặc định 0). Cần đúng một kết quả không rỗng.",
+      "minimumAppVersion": "0.6.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "regexReplace",
+      "title": "Thay thế Regex",
+      "description": "value: pattern giới hạn, extra: chuỗi thay thế literal.",
+      "minimumAppVersion": "0.6.0",
+      "valueParameter": true,
+      "extraParameter": true,
+      "requiresApproval": false
+    },
+    {
+      "id": "speakText",
+      "title": "Đọc văn bản",
+      "description": "value: vi-VN mặc định hoặc en-US. Đọc đầu ra, giữ nguyên kết quả; chạy foreground, xác nhận.",
+      "minimumAppVersion": "0.6.0",
       "valueParameter": true,
       "extraParameter": false,
       "requiresApproval": true

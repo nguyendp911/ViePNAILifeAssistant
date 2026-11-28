@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ViePN Automation Plugin schemas 1, 2 & 3 (app 0.5.0)",
+  "title": "ViePN Automation Plugin schemas 1, 2 & 3 (app 0.6.0)",
   "type": "object",
   "required": [
     "format",
@@ -131,7 +131,12 @@
                   "dbList",
                   "dbCount",
                   "dbSum",
-                  "dbLatest"
+                  "dbLatest",
+                  "notificationReceived",
+                  "notificationBody",
+                  "regexMatch",
+                  "regexReplace",
+                  "speakText"
                 ]
               },
               "value": {

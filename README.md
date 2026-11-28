@@ -58,3 +58,13 @@ Chưa có vòng lặp tác vụ, đồ thị node tự do, đa phương tiện, 
 - Fallback URL viepnshortcuts://open/<installed-workflow-UUID>, copy từ màn hình hướng dẫn và dùng Open URLs trong Shortcuts. URL chỉ mở Runner, không tự chạy, không nhận lệnh hoặc input. File import vẫn dùng file URL.
 - UUID cài đặt ổn định khi đổi tên hoặc cập nhật, không dựa trên tên. Mất ID khi xóa/cài lại hoặc nhân bản; tạo lại shortcut nếu cần.
 - Không thêm widget/extension hoặc Bundle ID mới; iOS yêu cầu người dùng xác nhận thêm biểu tượng trong Apple Shortcuts. Build 53, version 0.5.1. Chưa xác minh App Intent discovery hoặc cold/warm launch trên iPhone.
+
+## Smart Notification Automation 0.6.0
+- iOS 27: tạo trigger Notification received trong Apple Shortcuts, chọn đúng app, bộ lọc; truyền Body/Message từ biến thông báo vào App Intent "Xử lý thông báo ViePN", chọn plugin thuần xử lý thông báo. Sau kết quả, thêm Speak Text, chọn tiếng Việt. Bật Automation/chạy tự động theo cài đặt iOS. Không thể tự bật automation hoặc lấy nội dung bị ẩn. Các iOS cũ: SMS/email trigger khi hỗ trợ hoặc nhập thử thủ công.
+- 67 action, gồm notificationReceived: Yêu cầu nội dung sự kiện đã truyền qua Apple Shortcuts hoặc nhập thử. Không tự lắng nghe.; notificationBody: Trả nội dung gốc được truyền vào.; regexMatch: value: pattern giới hạn, extra: nhóm 0–9 (mặc định 0). Cần đúng một kết quả không rỗng.; regexReplace: value: pattern giới hạn, extra: chuỗi thay thế literal.; speakText: value: vi-VN mặc định hoặc en-US. Đọc đầu ra, giữ nguyên kết quả; chạy foreground, xác nhận..
+- Automation không mở UI, chỉ cho phép một tập action text/logic/regex, không gọi mạng, AI, clipboard, DB, file hoặc speakText. Speak Text của Apple là bước sau, do người dùng cấu hình. speakText trong ViePN dùng AVSpeechSynthesizer khi chạy foreground, cần xác nhận và giọng cài trên thiết bị.
+- Regex: pattern literal max 256 UTF-8 byte, input max 8192 byte, không dùng * hoặc + không escape, lặp nhóm, lookaround/backreference; dùng {n,m} max 64 và tích số lựa chọn <=4096, ? cho atom, (?i), (?:...). regexMatch cần đúng một match không rỗng, extra là capture 0–9; regexReplace extra literal, không hỗ trợ $1. Python preflight không thay thế ICU runtime.
+- Ví dụ chỉ nhận mẫu có dấu + và số nguyên VND/VNĐ/đ. Không phải bộ nhận diện mọi ngân hàng; không xác minh giao dịch. Không dùng cho OTP, không ghi dữ liệu, không gửi AI. Kiểm tra mẫu thật đã ẩn thông tin riêng. Khi không match hoặc nhiều match, trả lỗi và không đọc tiếp.
+- Không thêm Bundle ID, extension hay listener Notification Center.
+
+Build 54, marketing version 0.6.0. Chưa xác minh iOS build/App Intent/giọng đọc/thông báo thật.

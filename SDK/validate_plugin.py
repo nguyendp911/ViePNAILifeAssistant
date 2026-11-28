@@ -88,13 +88,56 @@ def validate(raw):
         check(isinstance(a, str) and a in CATALOG, f"Step {i+1}: unsupported action")
         v, e = s.get("value", ""), s.get("extra", "")
         check(all(isinstance(x, str) and len(x) <= 10000 for x in (v, e)), f"Step {i+1}: bad parameters")
-        if CATALOG[a]["minimumAppVersion"] == "0.5.0": minimum = "0.5.0"
-        elif CATALOG[a]["minimumAppVersion"] == "0.4.0" and minimum != "0.5.0": minimum = "0.4.0"
+        if CATALOG[a]["minimumAppVersion"] == "0.6.0": minimum = "0.6.0"
+        elif CATALOG[a]["minimumAppVersion"] == "0.5.0" and minimum != "0.6.0": minimum = "0.5.0"
+        elif CATALOG[a]["minimumAppVersion"] == "0.4.0" and minimum not in ("0.5.0","0.6.0"): minimum = "0.4.0"
         elif minimum == "0.2.0" and (CATALOG[a]["minimumAppVersion"] == "0.3.0" or "{{var:" in v or "{{var:" in e): minimum = "0.3.0"
         if a in ("dbAppend","dbList","dbCount","dbSum","dbLatest"):
             check(p["schemaVersion"] == 3, "Database actions require schema 3")
             check(re.fullmatch(r"[A-Za-z0-9_]{1,32}",v), f"Step {i+1}: invalid collection")
             if a=="dbSum": check(re.fullmatch(r"[A-Za-z0-9_]{1,32}",e), f"Step {i+1}: invalid field")
+        if a in ("regexMatch","regexReplace"):
+            check(0 < len(v.encode("utf-8")) <= 256, f"Step {i+1}: regex max 256 bytes")
+            # Preflight subset mirrors the native parser. ICU syntax remains authoritative.
+            j, in_class, repeatable, budget = 0, False, False, 1
+            while j < len(v):
+                c = v[j]
+                if c == "\\":
+                    j += 1
+                    check(j < len(v) and v[j] not in "0123456789kgpPQExXuUN", "Unsupported regex escape")
+                    if not in_class: repeatable = True
+                elif in_class:
+                    if c == "]": in_class, repeatable = False, True
+                    elif c == "[": raise ValueError("Nested character class")
+                elif c == "[":
+                    in_class, repeatable = True, False
+                elif c == "(":
+                    repeatable = False
+                    if v[j:].startswith("(?i)"): j += 3
+                    elif v[j:].startswith("(?:"): j += 2
+                    elif v[j:].startswith("(?"): raise ValueError("Unsupported regex group")
+                elif c in ")|^$": repeatable = False
+                elif c in "*+": raise ValueError("Unbounded regex repetition")
+                elif c == "?":
+                    check(repeatable, "Cannot repeat group")
+                    budget *= 2
+                    repeatable = False
+                elif c == "{":
+                    m = re.match(r"\{([0-9]+)(?:,([0-9]+))?\}",v[j:])
+                    check(repeatable and m is not None, "Invalid bounded repeat")
+                    lo, hi = int(m[1]), int(m[2] or m[1])
+                    check(0 <= lo <= hi <= 64, "Regex repeat max 64")
+                    budget *= hi-lo+1
+                    j += len(m[0])-1
+                    repeatable = False
+                elif c == "}": raise ValueError("Unmatched brace")
+                else: repeatable = True
+                check(budget <= 4096, "Regex repeat budget")
+                j += 1
+            check(not in_class, "Unclosed regex class")
+            re.compile(v)
+            if a == "regexMatch": check(e in ("","0","1","2","3","4","5","6","7","8","9"), "Capture index 0–9")
+        if a == "speakText": check(v in ("","vi-VN","en-US"), "Unsupported voice language")
         if a == "jumpForward": check(re.fullmatch(r"[0-9]+",v) is not None and 1 <= int(v) <= min(49,len(steps)-i-1), f"Step {i+1}: invalid jump")
         if a == "mapLines": check(v in ("trim","uppercase","lowercase","removeEmpty"), f"Step {i+1}: unsupported line action")
         if a == "callPlugin": valid_uuid(v)

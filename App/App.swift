@@ -246,8 +246,9 @@ struct SettingsView: View {
             if !message.isEmpty {Text(message).font(.caption)}
         } header: {Text("AI Provider")} footer: {Text("Chỉ sử dụng endpoint tin cậy: API key và prompt sẽ được gửi tới URL này. API có thể phát sinh phí riêng. Đổi model nếu nhà cung cấp ngừng hỗ trợ model mặc định.")}
         Section("Tích hợp iOS") {ShortcutsLink(); Text("Đưa từng plugin ra màn hình chính từ menu của plugin. Hành động Mở plugin ViePN chọn theo ID ổn định; không tự chạy tác vụ.").font(.caption); Text("Trong Apple Phím tắt, thêm hành động Mở ViePN Shortcuts AI. Hành động Chạy workflow ViePN chạy quy trình chỉ xử lý dữ liệu; quy trình cần clipboard hoặc mạng phải mở app để xác nhận.").font(.caption)}
+        Section("Smart Notification Automation") { NavigationLink { NotificationSetupView() } label: { Label("Thiết lập thông báo & đọc tiền", systemImage: "bell.badge") } }
         Section("Plugin SDK") { NavigationLink { ActionCatalogView() } label: { Label("Danh mục hành động", systemImage: "books.vertical") }; NavigationLink { SDKExportView() } label: { Label("Xuất bộ hướng dẫn AI & SDK", systemImage: "square.and.arrow.up") } }
-        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.5.1"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
+        Section("Phiên bản") {Text("ViePN Shortcuts AI · 0.6.0"); Text("Quy trình lưu cục bộ. Không tự động chạy nền.").font(.caption)}
     }.navigationTitle("Cài đặt").onAppear {key = Vault.read(endpoint)}.onChange(of: endpoint) { _, newValue in key = Vault.read(newValue); message = "" } }
 }
 struct RunnerView: View {
@@ -266,6 +267,7 @@ struct RunnerView: View {
     @State private var outputFile: URL?
     @State private var selectingFile = false
     @State private var workspace = UUID()
+    @State private var speech = AVSpeechSynthesizer()
     @State private var database = PluginDatabase()
     @State private var showData = false
     @AppStorage("endpoint") private var endpoint = "https://api.openai.com/v1/chat/completions"
@@ -279,7 +281,7 @@ struct RunnerView: View {
                 ForEach(form.fields) { field in DynamicFieldView(field: field, value: Binding(get: { values[field.key] ?? "" }, set: { values[field.key] = $0 })) }
             }.disabled(running)
         } else {
-            Section("Đầu vào") {TextField("Văn bản hoặc URL", text: $input, axis: .vertical).lineLimit(3...8).disabled(running)}
+            Section(flow.steps.contains(where: { $0.action.usesNotification }) ? "Nội dung thông báo thử nghiệm" : "Đầu vào") {TextField("Văn bản hoặc URL", text: $input, axis: .vertical).lineLimit(3...8).disabled(running)}
         }
         if flow.steps.contains(where: { $0.action.usesFile }) {
             Section("Tệp đầu vào") {
@@ -302,19 +304,20 @@ struct RunnerView: View {
     }
     @MainActor func reloadDatabase() { do { database = try LocalPluginData.read(flow.id) } catch { self.error = error.localizedDescription } }
     @MainActor func resolve(_ value: Bool) {let pending = decision; decision = nil; approval = false; pending?.resume(returning: value)}
-    @MainActor func stop() {task?.cancel(); resolve(false)}
+    @MainActor func stop() {task?.cancel(); speech.stopSpeaking(at: .immediate); resolve(false)}
     @MainActor func confirm(_ message: String) async -> Bool {if Task.isCancelled {return false}; return await withCheckedContinuation {continuation in decision = continuation; approvalText = message; approval = true}}
     @MainActor func start() {
         let runInput: String
         do { runInput = try flow.form?.encodeInput(values) ?? input } catch { self.error = error.localizedDescription; return }
         running = true; error = ""; result = nil; outputFile = nil
         let runEndpoint = endpoint; let runModel = model
-        task = Task {defer {running = false}; do {result = try await Engine().run(flow, input: runInput) { action, value, current in
+        task = Task {defer {running = false}; do {result = try await Engine().run(flow, input: runInput, notification: flow.steps.contains(where: { $0.action.usesNotification }) ? runInput : nil) { action, value, current in
         var detail = [.openURL, .httpGet].contains(action) ? "\n\(value)" : ""
         if action == .videoTrim { detail += "\nKhoảng cắt: \(value)" }
         if action == .aiText { detail = "\nGửi chỉ dẫn và \(current.utf8.count) byte văn bản tới \(runEndpoint). Có thể phát sinh phí API.\nChỉ dẫn: \(value.prefix(200))" }
         if action.usesFile { detail += "\nTệp: \((outputFile ?? selectedFile)?.lastPathComponent ?? "Chưa chọn")" }
         if action == .callPlugin { detail = "\nUUID plugin: \(value)" }
+        if action == .speakText { detail = "\nĐọc to nội dung đầu ra, người xung quanh có thể nghe.\n" + String(current.prefix(180)) }
         if action.usesDatabase { detail = "\nChỉ trong dữ liệu riêng của \(flow.name). Bộ sưu tập/tham số: \(value)" + (action == .dbAppend ? "\nLưu \(current.utf8.count) byte JSON đầu vào." : "") }
         guard await confirm(action.title + detail) else {throw FlowError.denied}; try Task.checkCancellation()
         switch action {
@@ -337,6 +340,15 @@ struct RunnerView: View {
             default: throw FlowError.unsupported
             }
             database = data; return answer
+        case .speakText:
+            guard !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, current.count <= 2000 else { throw FlowError.invalid("Giọng đọc cần văn bản từ 1–2000 ký tự.") }
+            let language = value.isEmpty ? "vi-VN" : value
+            guard let voice = AVSpeechSynthesisVoice(language: language) else { throw FlowError.invalid("Chưa có giọng \(language) trên thiết bị. Hãy tải giọng trong Cài đặt iOS.") }
+            let utterance = AVSpeechUtterance(string: current); utterance.voice = voice; utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+            speech.speak(utterance)
+            try await Task.sleep(nanoseconds: 150_000_000)
+            while speech.isSpeaking { try Task.checkCancellation(); try await Task.sleep(nanoseconds: 150_000_000) }
+            return current
         case .aiText:
             return try await AIService.processText(instruction: value, input: current, endpoint: runEndpoint, model: runModel, key: Vault.read(runEndpoint))
         case .callPlugin:
@@ -1113,5 +1125,67 @@ struct HomeScreenSetup: View {
             Text(number).font(.headline).frame(width: 28,height: 28).background(Color.accentColor.opacity(0.18), in: Circle())
             VStack(alignment: .leading, spacing: 4) { Text(title).font(.headline); Text(detail).font(.subheadline).foregroundStyle(.secondary) }
         }
+    }
+}
+
+
+/// Receives explicit text from a user-configured Apple Shortcuts automation, without opening UI.
+struct ProcessViePNNotificationIntent: AppIntent {
+    static var title: LocalizedStringResource = "Xử lý thông báo ViePN"
+    static var description = IntentDescription("Nhận nội dung thông báo từ Phím tắt, xử lý offline và trả văn bản. Không đọc thông báo hệ thống trực tiếp.")
+    @Parameter(title: "Plugin") var plugin: ViePNWorkflowEntity
+    @Parameter(title: "Nội dung thông báo") var body: String
+    static var parameterSummary: some ParameterSummary { Summary("Xử lý \(\.$body) bằng \(\.$plugin)") }
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let workflows = try JSONDecoder().decode([Workflow].self, from: Data(contentsOf: FlowStore.file))
+        let workflow = try WorkflowLaunchLink.resolve(plugin.id, in: workflows)
+        let output = try await NotificationAutomation.process(workflow, body: body)
+        return .result(value: output)
+    }
+}
+enum NotificationTemplates {
+    static let id = UUID(uuidString: "8e8f9c7d-bc4b-46a0-9219-e2dce1bde9fc")!
+    static var workflow: Workflow {
+        Workflow(name:"Đọc tiền nhận VND",summary:"Mẫu cho thông báo có dấu + và số nguyên VND. Chỉ nhận đúng một kết quả; không dùng AI.",steps:[
+            .init(action:.notificationReceived), .init(action:.notificationBody),
+            .init(action:.regexMatch,value:#"(?i)\+[ \t]{0,2}([0-9]{1,3}[.,][0-9]{3}[.,][0-9]{3}|[0-9]{1,3}[.,][0-9]{3}|[0-9]{1,12})[ \t]{0,3}(?:VND|VNĐ|đ)"#,extra:"1"),
+            .init(action:.regexReplace,value:"[.,]",extra:""),
+            .init(action:.prepend,value:"Bạn vừa nhận "), .init(action:.append,value:" đồng"), .init(action:.showResult)
+        ])
+    }
+    static var package: PluginPackage { var flow = workflow; flow.id = id; return .init(workflow:flow,author:"ViePN",revision:1) }
+}
+struct NotificationSetupView: View {
+    @EnvironmentObject var store: FlowStore
+    @State private var sample = "TK 1234 +1.250.000 VND; SD 9.000.000 VND"
+    @State private var output = ""
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        Form {
+            Section("iOS 27 trở lên") {
+                Text("Tạo tự động hóa trong Phím tắt Apple: Khi nhận thông báo → chọn đúng ứng dụng ngân hàng và bộ lọc → bật Automation / chạy ngay nếu có.")
+                Text("Thêm hành động Xử lý thông báo ViePN, chọn plugin Đọc tiền nhận VND, truyền biến Nội dung (Body/Message) của thông báo. Thêm Đọc văn bản (Speak Text) của Apple, chọn tiếng Việt và truyền kết quả ViePN.")
+                Text("Nếu iOS không cung cấp Body, hoặc thông báo bị ẩn nội dung, plugin không thể tự lấy nội dung. iOS cũ có thể dùng trigger Tin nhắn/Email nếu phù hợp.").font(.caption).foregroundStyle(.secondary)
+                ShortcutsLink()
+            }
+            Section("Plugin mẫu") {
+                Text("Chỉ hỗ trợ mẫu tiền nhận có dấu + và đơn vị VND/VNĐ/đ, không đọc số dư hoặc OTP. Điều chỉnh Regex theo mẫu thực tế của ngân hàng. Không dùng để xác minh giao dịch.")
+                Button("Xem & cài plugin đọc tiền") { do { try store.preparePlugin(NotificationTemplates.package.encode()) } catch { self.error = error.localizedDescription } }
+            }
+            Section("Chạy thử offline") {
+                TextField("Dán nội dung mẫu đã ẩn thông tin cá nhân", text:$sample, axis:.vertical).lineLimit(3...8)
+                Button("Thử trích xuất số tiền") { test() }.disabled(busy)
+                if !output.isEmpty { Text(output).textSelection(.enabled) }
+                if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+            }
+            Section("Quyền riêng tư") {
+                Text("ViePN không có listener thông báo, không lưu nội dung, không gửi AI hoặc mạng khi dùng hành động automation. Đọc to có thể lộ số tiền; hãy cân nhắc môi trường và quyền chạy khi khóa máy.")
+            }
+        }.navigationTitle("Smart Notification")
+    }
+    func test() {
+        busy = true; error = ""; output = ""; let text = sample
+        Task { defer { busy = false }; do { output = try await NotificationAutomation.process(NotificationTemplates.workflow,body:text) } catch { self.error = error.localizedDescription } }
     }
 }

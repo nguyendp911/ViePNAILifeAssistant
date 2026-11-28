@@ -8,6 +8,7 @@ public enum Action: String, Codable, CaseIterable, Sendable {
     case prepend, titlecase, removeDiacritics, normalizeWhitespace, wordCount, lineCount, reverseText, uniqueLines, sortLines, urlEncode, urlDecode, jsonPretty, jsonPath, splitJoin, addNumber, multiplyNumber, roundNumber, repeatText, setVariable, getVariable, ifContainsSkip, ifEqualsSkip, uuid
     case fileReadText, fileInfo, fileWriteText, fileRenameCopy, photoResize, photoCropSquare, photoWatermark, photoConvert, photoOCR, photoMetadata, videoThumbnail, videoAudio, videoTrim, aiText, callPlugin, jumpForward, mapLines
     case dbAppend, dbList, dbCount, dbSum, dbLatest
+    case notificationReceived, notificationBody, regexMatch, regexReplace, speakText
     public var title: String {
         switch self {
         case .text: return "Văn bản"
@@ -72,9 +73,15 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .dbCount: return "Đếm bản ghi"
         case .dbSum: return "Tổng giá trị"
         case .dbLatest: return "Bản ghi mới nhất"
+        case .notificationReceived: return "Nhận sự kiện thông báo"
+        case .notificationBody: return "Nội dung thông báo"
+        case .regexMatch: return "Trích xuất Regex"
+        case .regexReplace: return "Thay thế Regex"
+        case .speakText: return "Đọc văn bản"
         }
     }
-    public var needsApproval: Bool { [.clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin, .dbAppend, .dbList, .dbCount, .dbSum, .dbLatest].contains(self) }
+    public var needsApproval: Bool { [.clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin, .dbAppend, .dbList, .dbCount, .dbSum, .dbLatest, .speakText].contains(self) }
+    public var usesNotification: Bool { [.notificationReceived, .notificationBody].contains(self) }
     public var usesDatabase: Bool { [.dbAppend, .dbList, .dbCount, .dbSum, .dbLatest].contains(self) }
     public var usesFile: Bool { [.fileReadText, .fileInfo, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim].contains(self) }
     public var makesFile: Bool { [.fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .videoThumbnail, .videoAudio, .videoTrim].contains(self) }
@@ -113,6 +120,8 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .dbCount: return "Tên bộ sưu tập"
         case .dbSum: return "Tên bộ sưu tập"
         case .dbLatest: return "Tên bộ sưu tập"
+        case .regexMatch, .regexReplace: return "Mẫu Regex giới hạn"
+        case .speakText: return "Ngôn ngữ (mặc định vi-VN)"
         default: return nil
         }
     }
@@ -122,6 +131,8 @@ public enum Action: String, Codable, CaseIterable, Sendable {
         case .splitJoin: return "Dấu phân cách mới"
         case .videoTrim: return "Giây kết thúc"
         case .dbSum: return "Key trường số"
+        case .regexMatch: return "Nhóm bắt (0–9, mặc định 0)"
+        case .regexReplace: return "Chuỗi thay thế literal"
         case .ifContainsSkip, .ifEqualsSkip: return "Số bước bỏ qua khi sai"
         default: return nil
         }
@@ -305,6 +316,11 @@ public struct Workflow: Codable, Identifiable, Equatable, Sendable {
                 guard let n = Int(step.value), (1...49).contains(n), n <= steps.count - index - 1 else { throw FlowError.invalid("Bước \(index + 1): số bước nhảy không hợp lệ.") }
             }
             if step.action == .mapLines && !["trim","uppercase","lowercase","removeEmpty"].contains(step.value) { throw FlowError.invalid("mapLines không hỗ trợ thao tác này.") }
+            if [.regexMatch, .regexReplace].contains(step.action) {
+                _ = try SafeRegex.compile(step.value)
+                if step.action == .regexMatch { _ = try SafeRegex.group(step.extra) }
+            }
+            if step.action == .speakText && !["","vi-VN","en-US"].contains(step.value) { throw FlowError.invalid("Chỉ hỗ trợ vi-VN hoặc en-US.") }
             if step.action.usesDatabase && (!Engine.validVariable(step.value) || (step.action == .dbSum && !Engine.validVariable(step.extra))) { throw FlowError.invalid("Tên bộ sưu tập hoặc key trường số không hợp lệ.") }
             if step.action == .callPlugin && UUID(uuidString: step.value) == nil { throw FlowError.invalid("UUID plugin không hợp lệ.") }
             if step.action == .splitJoin && step.value.isEmpty { throw FlowError.invalid("Dấu phân cách không được rỗng.") }
@@ -369,14 +385,14 @@ public struct Engine {
         let total = parts.reduce(0) { $0 + $1.utf8.count } + max(0, parts.count - 1) * replacement.utf8.count
         guard total <= 1_000_000 else { throw FlowError.tooLarge }; return parts.joined(separator: replacement)
     }
-    public func run(_ workflow: Workflow, input: String = "", effect: (Action, String, String) async throws -> String) async throws -> RunResult {
+    public func run(_ workflow: Workflow, input: String = "", notification: String? = nil, effect: (Action, String, String) async throws -> String) async throws -> RunResult {
         try workflow.validate(); var current = input; var trace: [Trace] = []; var variables: [String: String] = [:]; var skip = 0
-        guard input.utf8.count <= 1_000_000 else { throw FlowError.tooLarge }
+        guard input.utf8.count <= 1_000_000, (notification?.utf8.count ?? 0) <= 8192 else { throw FlowError.tooLarge }
         for (index, step) in workflow.steps.enumerated() {
             try Task.checkCancellation()
             if skip > 0 { skip -= 1; continue }
             do {
-            let value = try Self.expand(step.value, input: current, variables: variables)
+            let value = [.regexMatch, .regexReplace].contains(step.action) ? step.value : try Self.expand(step.value, input: current, variables: variables)
             let extra = try Self.expand(step.extra, input: current, variables: variables)
             switch step.action {
             case .text: current = value
@@ -393,12 +409,18 @@ public struct Engine {
                 guard let obj = try JSONSerialization.jsonObject(with: Data(current.utf8)) as? [String: Any], let found = obj[value] else { throw FlowError.invalid("Không tìm thấy khóa JSON: \(value)") }
                 if let text = found as? String { current = text } else { current = String(decoding: try JSONSerialization.data(withJSONObject: found, options: [.fragmentsAllowed, .sortedKeys]), as: UTF8.self) }
             case .contains: current = current.localizedCaseInsensitiveContains(value) ? "true" : "false"
-            case .clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin, .dbAppend, .dbList, .dbCount, .dbSum, .dbLatest:
+            case .clipboardRead, .clipboardWrite, .openURL, .httpGet, .fileReadText, .fileInfo, .fileWriteText, .fileRenameCopy, .photoResize, .photoCropSquare, .photoWatermark, .photoConvert, .photoOCR, .photoMetadata, .videoThumbnail, .videoAudio, .videoTrim, .aiText, .callPlugin, .dbAppend, .dbList, .dbCount, .dbSum, .dbLatest, .speakText:
                 if [.openURL, .httpGet].contains(step.action) { _ = try Self.safeURL(value) }
                 if step.action == .videoTrim || step.action == .dbSum {
                     let range = String(decoding: try JSONEncoder().encode([value, extra]), as: UTF8.self)
                     current = try await effect(step.action, range, current)
                 } else { current = try await effect(step.action, value, current) }
+            case .notificationReceived:
+                guard let body = notification, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FlowError.invalid("Chưa có nội dung từ Phím tắt hoặc nhập thử.") }
+            case .notificationBody:
+                guard let body = notification, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FlowError.invalid("Không có nội dung thông báo.") }; current = body
+            case .regexMatch: current = try SafeRegex.match(value, in: current, group: try SafeRegex.group(extra))
+            case .regexReplace: current = try SafeRegex.replace(value, in: current, with: extra)
             case .showResult: break
             case .prepend: current = value + current
             case .titlecase: current = current.capitalized(with: Locale(identifier: "vi_VN"))
@@ -480,7 +502,7 @@ public enum AIParser {
         try flow.validate(); return flow
     }
     public static var instruction: String { """
-    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. New actions: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} inserts saved variables; names are ASCII letters/digits/underscore, max 32. Conditions extra is 1–49 and must not exceed remaining steps. No arbitrary loops. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Schema 3 is required for appearance or any db action. Optional workflow.appearance: {"theme":"jade","icon":"wallet","subtitle":"Quản lý chi tiêu","dashboard":{"collection":"expenses","amountField":"amount","amountLabel":"Tổng chi"}}. theme midnight/ocean/jade/rose/amber/violet; icon bolt/wallet/notebook/checklist/camera/chart/heart/sparkles. Dashboard shows local collection count, optional sum, records. No remote assets or arbitrary UI code. dbAppend: Lưu JSON object đầu vào (giá trị chuỗi) vào bộ sưu tập riêng của plugin; giữ đầu ra. dbList: Trả JSON array bản ghi gồm id, createdAt, fields. dbCount: Trả số bản ghi. dbSum: extra là key trường số; cộng các giá trị số hữu hạn. dbLatest: Trả JSON object fields của bản ghi cuối, hoặc lỗi nếu rỗng. Collection and field names ASCII letters/digits/underscore 1–32. dbAppend accepts JSON object string values (1–32 fields, max 8000 UTF-8 bytes per value), not array. Storage per installed workflow, no cross-plugin access, 500 total records/16 collections/800 KB. All database actions require user confirmation, dashboard manual record delete. Never embed secrets. For AI generation output Workflow JSON (form/appearance/steps); external export wrap in plugin schema 3. Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
+    You generate executable workflows for a Vietnamese iOS app. Return ONLY JSON: {"name":"...","summary":"...","steps":[{"action":"text","value":"...","extra":""}]}. Supported action names: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Each step consumes previous output (initially user input). text replaces it; append adds value; replace finds value and substitutes extra; date uses optional format; jsonValue uses top-level key value; contains uses value; httpGet/openURL require HTTPS URL in value; clipboardWrite copies current output; clipboardRead replaces it; showResult leaves output unchanged. {{input}} substitutes previous output in parameters. New actions: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} inserts saved variables; names are ASCII letters/digits/underscore, max 32. Conditions extra is 1–49 and must not exceed remaining steps. No arbitrary loops. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Schema 3 is required for appearance or any db action. Optional workflow.appearance: {"theme":"jade","icon":"wallet","subtitle":"Quản lý chi tiêu","dashboard":{"collection":"expenses","amountField":"amount","amountLabel":"Tổng chi"}}. theme midnight/ocean/jade/rose/amber/violet; icon bolt/wallet/notebook/checklist/camera/chart/heart/sparkles. Dashboard shows local collection count, optional sum, records. No remote assets or arbitrary UI code. dbAppend: Lưu JSON object đầu vào (giá trị chuỗi) vào bộ sưu tập riêng của plugin; giữ đầu ra. dbList: Trả JSON array bản ghi gồm id, createdAt, fields. dbCount: Trả số bản ghi. dbSum: extra là key trường số; cộng các giá trị số hữu hạn. dbLatest: Trả JSON object fields của bản ghi cuối, hoặc lỗi nếu rỗng. Collection and field names ASCII letters/digits/underscore 1–32. dbAppend accepts JSON object string values (1–32 fields, max 8000 UTF-8 bytes per value), not array. Storage per installed workflow, no cross-plugin access, 500 total records/16 collections/800 KB. All database actions require user confirmation, dashboard manual record delete. Never embed secrets. For AI generation output Workflow JSON (form/appearance/steps); external export wrap in plugin schema 3. notificationReceived: require supplied event body; no listener. notificationBody: restore supplied body. regexMatch: value literal regex, extra group 0–9, exactly one nonempty match or error. regexReplace: value literal regex, extra literal replacement (not capture expansion). Safe regex subset: max 256 UTF-8 bytes, input max 8192 bytes, no unbounded * or +, no group repetition, no lookarounds or backreferences, bounded {n,m} max 64 and combined choices <=4096; optional ? allowed; (?i) and (?:...) allowed. speakText: value vi-VN/default or en-US; speak current output, retain output. For background automation use the dedicated notification App Intent for local text only, returns output; add Apple's Speak Text action afterwards. No direct notification access; iOS 27 trigger configured by user. No AI or network needed. Never invent actions, URLs, credentials, or data. If request cannot be implemented with these actions, return {"error":"Vietnamese explanation"}, never pretend. No executable code, no secret extraction. Do not execute anything. Max 50 steps. Use Vietnamese names and summary.
     """ }
 }
 
@@ -535,7 +557,7 @@ public struct PluginPackage: Codable, Identifiable, Sendable {
     Tạo file UTF-8 JSON tên <ten>.viepnplugin, KHÔNG markdown. schemaVersion 1 cho workflow thường; 2 cho form; 3 bắt buộc khi có appearance hoặc db action (có thể có form):
     {"format":"com.viepn.automation.plugin","schemaVersion":1,"pluginID":"<UUID mới hợp lệ>","revision":1,"author":"AI","workflow":{"name":"Tên tiếng Việt","summary":"Mô tả","steps":[{"action":"trim"},{"action":"uppercase"},{"action":"showResult"}]}}
     Giữ pluginID khi cập nhật và tăng revision. Không đặt plugin metadata bên trong workflow. Không đưa API key, mật khẩu, mã thực thi vào file. Chỉ sử dụng hành động được hỗ trợ. Nếu yêu cầu không hỗ trợ, giải thích thay vì xuất file giả.
-    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Hành động mở rộng: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} chèn biến đã lưu. Biến cục bộ từng lần chạy; điều kiện chỉ bỏ qua bước về phía trước, extra từ 1–49 không vượt số bước còn lại. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Schema 3 is required for appearance or any db action. Optional workflow.appearance: {"theme":"jade","icon":"wallet","subtitle":"Quản lý chi tiêu","dashboard":{"collection":"expenses","amountField":"amount","amountLabel":"Tổng chi"}}. theme midnight/ocean/jade/rose/amber/violet; icon bolt/wallet/notebook/checklist/camera/chart/heart/sparkles. Dashboard shows local collection count, optional sum, records. No remote assets or arbitrary UI code. dbAppend: Lưu JSON object đầu vào (giá trị chuỗi) vào bộ sưu tập riêng của plugin; giữ đầu ra. dbList: Trả JSON array bản ghi gồm id, createdAt, fields. dbCount: Trả số bản ghi. dbSum: extra là key trường số; cộng các giá trị số hữu hạn. dbLatest: Trả JSON object fields của bản ghi cuối, hoặc lỗi nếu rỗng. Collection and field names ASCII letters/digits/underscore 1–32. dbAppend accepts JSON object string values (1–32 fields, max 8000 UTF-8 bytes per value), not array. Storage per installed workflow, no cross-plugin access, 500 total records/16 collections/800 KB. All database actions require user confirmation, dashboard manual record delete. Never embed secrets. For AI generation output Workflow JSON (form/appearance/steps); external export wrap in plugin schema 3. Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
+    Hành động: \(Action.allCases.map(\.rawValue).joined(separator: ", ")). Mỗi bước nhận kết quả của bước trước. value là tham số chính; extra là văn bản thay thế cho replace. text thay đầu ra, append nối, date nhận định dạng, jsonValue nhận khóa cấp đầu, contains nhận từ tìm kiếm, httpGet/openURL nhận URL HTTPS, clipboardRead đọc, clipboardWrite ghi, showResult giữ kết quả. {{input}} chèn đầu ra trước vào tham số. Hành động mở rộng: prepend: Thêm value vào đầu chuỗi. titlecase: Viết hoa đầu từ. removeDiacritics: Bỏ dấu và đổi đ/Đ thành d/D. normalizeWhitespace: Gộp khoảng trắng. wordCount: Đếm từ phân tách bởi khoảng trắng. lineCount: Đếm dòng; chuỗi rỗng có 0 dòng. reverseText: Đảo thứ tự ký tự. uniqueLines: Giữ dòng xuất hiện đầu tiên. sortLines: Sắp xếp dòng tăng dần. urlEncode: Percent-encoding thành phần URL. urlDecode: Giải mã percent-encoding. jsonPretty: Kiểm tra và định dạng JSON. jsonPath: Đọc object/array qua đường dẫn dấu chấm. splitJoin: Tách bằng value, nối bằng extra. addNumber: Cộng value vào số hiện tại. multiplyNumber: Nhân số hiện tại với value. roundNumber: Làm tròn số đến value chữ số thập phân. repeatText: Lặp chuỗi value lần, không lặp tác vụ. setVariable: Lưu đầu ra vào biến value, giữ nguyên đầu ra. getVariable: Thay đầu ra bằng biến value. ifContainsSkip: Nếu không chứa value, bỏ qua extra bước kế tiếp. ifEqualsSkip: Nếu khác value, bỏ qua extra bước kế tiếp. uuid: Sinh UUID ngẫu nhiên. {{var:name}} chèn biến đã lưu. Biến cục bộ từng lần chạy; điều kiện chỉ bỏ qua bước về phía trước, extra từ 1–49 không vượt số bước còn lại. fileReadText: Đọc UTF-8 từ tệp được chọn (tối đa 1 MB). fileInfo: Tên, kích thước và phần mở rộng của tệp được chọn, JSON. fileWriteText: Lưu đầu ra UTF-8 vào tệp tạm để chia sẻ. fileRenameCopy: Tạo bản sao tệp đã chọn với tên mới; không sửa tệp gốc. photoResize: Giữ tỷ lệ, xuất JPEG. photoCropSquare: Cắt giữa ảnh, xuất JPEG. photoWatermark: Đóng chữ ở góc dưới, xuất JPEG. photoConvert: Xuất ảnh theo định dạng. photoOCR: Apple Vision, trả văn bản. photoMetadata: JSON kích thước, định dạng, hướng và EXIF ngày chụp nếu có. videoThumbnail: Trích khung hình JPEG. videoAudio: Xuất M4A từ video. videoTrim: extra là số giây kết thúc; xuất MP4. aiText: Gửi chỉ dẫn và đầu ra hiện tại tới AI đã cấu hình; xác nhận từng lần. callPlugin: Chạy plugin đã cài chỉ xử lý dữ liệu, không cho gọi lồng. jumpForward: Bỏ qua 1–49 bước kế tiếp, có thể kết hợp điều kiện. mapLines: Lặp thao tác thuần trên tối đa 1000 dòng. Optional workflow.form: {"title":"Tên biểu mẫu","buttonTitle":"Chạy","fields":[{"key":"message","label":"Tin nhắn","kind":"multiline","required":true},{"key":"style","label":"Giọng","kind":"choice","options":["Lịch sự","Ngắn gọn"],"defaultValue":"Lịch sự"}]}. kind text/multiline/number/toggle/choice. 1–12 fields. Input is JSON object with string values; read via jsonPath or save input then restore. File actions operate only on user-selected file or latest generated file, never arbitrary paths; generated file share from runner.  Schema 3 is required for appearance or any db action. Optional workflow.appearance: {"theme":"jade","icon":"wallet","subtitle":"Quản lý chi tiêu","dashboard":{"collection":"expenses","amountField":"amount","amountLabel":"Tổng chi"}}. theme midnight/ocean/jade/rose/amber/violet; icon bolt/wallet/notebook/checklist/camera/chart/heart/sparkles. Dashboard shows local collection count, optional sum, records. No remote assets or arbitrary UI code. dbAppend: Lưu JSON object đầu vào (giá trị chuỗi) vào bộ sưu tập riêng của plugin; giữ đầu ra. dbList: Trả JSON array bản ghi gồm id, createdAt, fields. dbCount: Trả số bản ghi. dbSum: extra là key trường số; cộng các giá trị số hữu hạn. dbLatest: Trả JSON object fields của bản ghi cuối, hoặc lỗi nếu rỗng. Collection and field names ASCII letters/digits/underscore 1–32. dbAppend accepts JSON object string values (1–32 fields, max 8000 UTF-8 bytes per value), not array. Storage per installed workflow, no cross-plugin access, 500 total records/16 collections/800 KB. All database actions require user confirmation, dashboard manual record delete. Never embed secrets. For AI generation output Workflow JSON (form/appearance/steps); external export wrap in plugin schema 3. notificationReceived: require supplied event body; no listener. notificationBody: restore supplied body. regexMatch: value literal regex, extra group 0–9, exactly one nonempty match or error. regexReplace: value literal regex, extra literal replacement (not capture expansion). Safe regex subset: max 256 UTF-8 bytes, input max 8192 bytes, no unbounded * or +, no group repetition, no lookarounds or backreferences, bounded {n,m} max 64 and combined choices <=4096; optional ? allowed; (?i) and (?:...) allowed. speakText: value vi-VN/default or en-US; speak current output, retain output. For background automation use the dedicated notification App Intent for local text only, returns output; add Apple's Speak Text action afterwards. No direct notification access; iOS 27 trigger configured by user. No AI or network needed. Tối đa 50 bước, mỗi tham số tối đa 10000 ký tự. Không tự thực thi.
     """ }
 }
 
@@ -599,5 +621,86 @@ public enum WorkflowLaunchLink {
             throw FlowError.invalid("Phím tắt không còn trong thư viện hoặc ID không hợp lệ. Hãy tạo lại biểu tượng từ plugin đã cài.")
         }
         try workflow.validate(); return workflow
+    }
+}
+
+
+/// Deliberately bounded regex subset for untrusted plugin files. No evaluation of code.
+public enum SafeRegex {
+    public static func group(_ text: String) throws -> Int {
+        guard let value = Int(text.isEmpty ? "0" : text), (0...9).contains(value) else { throw FlowError.invalid("Nhóm Regex phải từ 0 đến 9.") }; return value
+    }
+    public static func compile(_ pattern: String) throws -> NSRegularExpression {
+        guard !pattern.isEmpty, pattern.utf8.count <= 256 else { throw FlowError.invalid("Regex tối đa 256 byte.") }
+        let chars = Array(pattern); var i = 0; var inClass = false; var canRepeat = false; var budget = 1
+        func multiply(_ choices: Int) throws {
+            guard choices > 0, budget <= 4096 / choices else { throw FlowError.invalid("Regex có quá nhiều khả năng lặp.") }; budget *= choices
+        }
+        func unsupported() -> FlowError { .invalid("Regex chỉ hỗ trợ mẫu giới hạn; dùng {n,m} thay cho * hoặc +, không lặp nhóm, lookaround hoặc backreference.") }
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\\" {
+                i += 1; guard i < chars.count else { throw unsupported() }
+                let escaped = chars[i]
+                guard !"0123456789kgpPQExXuUN".contains(escaped) else { throw unsupported() }
+                if !inClass { canRepeat = true }
+            } else if inClass {
+                if c == "]" { inClass = false; canRepeat = true }
+                else if c == "[" { throw unsupported() }
+            } else {
+                switch c {
+                case "[": inClass = true; canRepeat = false
+                case "(":
+                    canRepeat = false
+                    if i + 1 < chars.count && chars[i+1] == "?" {
+                        let remaining = String(chars[i...])
+                        if remaining.hasPrefix("(?i)") { i += 3 }
+                        else if remaining.hasPrefix("(?:") { i += 2 }
+                        else { throw unsupported() }
+                    }
+                case ")", "|", "^", "$": canRepeat = false
+                case "*", "+": throw unsupported()
+                case "?":
+                    guard canRepeat else { throw unsupported() }; try multiply(2); canRepeat = false
+                case "{":
+                    guard canRepeat, let end = chars[(i+1)...].firstIndex(of: "}") else { throw unsupported() }
+                    let parts = String(chars[(i+1)..<end]).split(separator: ",", omittingEmptySubsequences: false)
+                    guard (1...2).contains(parts.count), let low = Int(parts[0]), let high = Int(parts.last!), low >= 0, high >= low, high <= 64 else { throw unsupported() }
+                    try multiply(high-low+1); i = end; canRepeat = false
+                case "}": throw unsupported()
+                default: canRepeat = true
+                }
+            }
+            i += 1
+        }
+        guard !inClass else { throw unsupported() }
+        return try NSRegularExpression(pattern: pattern)
+    }
+    public static func match(_ pattern: String, in text: String, group: Int = 0) throws -> String {
+        guard text.utf8.count <= 8192 else { throw FlowError.invalid("Regex nhận tối đa 8192 byte.") }
+        let regex = try compile(pattern)
+        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard matches.count == 1, let match = matches.first, group >= 0, group < match.numberOfRanges, let range = Range(match.range(at: group), in: text), !range.isEmpty else { throw FlowError.invalid("Regex cần đúng một kết quả không rỗng; không tìm thấy hoặc có nhiều kết quả.") }
+        return String(text[range])
+    }
+    public static func replace(_ pattern: String, in text: String, with replacement: String) throws -> String {
+        guard text.utf8.count <= 8192, replacement.utf8.count <= 1024 else { throw FlowError.invalid("Regex vượt giới hạn dữ liệu.") }
+        let regex = try compile(pattern)
+        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard matches.count <= 8193, matches.count * replacement.utf8.count + text.utf8.count <= 1_000_000 else { throw FlowError.tooLarge }
+        return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: NSRegularExpression.escapedTemplate(for: replacement))
+    }
+}
+public enum NotificationAutomation {
+    /// Only local, deterministic text transforms. Never permits data export, DB, clipboard or speech effects.
+    public static func process(_ workflow: Workflow, body: String) async throws -> String {
+        let allowed: Set<Action> = [.notificationReceived,.notificationBody,.regexMatch,.regexReplace,.text,.append,.prepend,.replace,.trim,.uppercase,.lowercase,.normalizeWhitespace,.setVariable,.getVariable,.ifContainsSkip,.ifEqualsSkip,.jumpForward,.contains,.showResult]
+        guard workflow.form == nil, workflow.steps.contains(where: { $0.action.usesNotification }),
+              workflow.steps.allSatisfy({ allowed.contains($0.action) }) else {
+            throw FlowError.invalid("Automation chỉ nhận plugin xử lý thông báo thuần văn bản. Dùng hành động Đọc văn bản của Apple sau kết quả; không thêm speakText vào plugin automation.")
+        }
+        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, body.utf8.count <= 8192 else { throw FlowError.invalid("Nội dung thông báo rỗng hoặc quá dài.") }
+        let result = try await Engine().run(workflow, input: body, notification: body) { _,_,_ in throw FlowError.denied }
+        return result.output
     }
 }

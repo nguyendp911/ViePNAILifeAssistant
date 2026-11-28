@@ -1,1 +1,1 @@
-v0.5.1: 48 XCTest methods (4 added for Home Screen routes). CI executes Swift tests and SDK preflight before unsigned IPA. Actual iOS build, App Intent discovery, Home Screen icon creation and device launch not verified in this environment.
+v0.6.0: 57 XCTest methods total, 9 new. CI runs Swift tests and SDK examples preflight. Actual iOS build, notification trigger/App Intent, speech and locked-device execution not verified. Static checks are not runtime tests.

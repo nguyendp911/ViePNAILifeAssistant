@@ -279,3 +279,45 @@ final class HomeScreenLaunchTests: XCTestCase {
         XCTAssertThrowsError(try WorkflowLaunchLink.resolve(workflow.id,in:[workflow,workflow]))
     }
 }
+
+
+final class NotificationAutomationTests: XCTestCase {
+    let amountPattern = #"(?i)\+[ \t]{0,2}([0-9]{1,3}[.,][0-9]{3}[.,][0-9]{3}|[0-9]{1,3}[.,][0-9]{3}|[0-9]{1,12})[ \t]{0,3}(?:VND|VNĐ|đ)"#
+    func makeFlow() -> Workflow {
+        Workflow(name:"Bank",steps:[.init(action:.notificationReceived),.init(action:.notificationBody),.init(action:.regexMatch,value:amountPattern,extra:"1"),.init(action:.regexReplace,value:"[.,]"),.init(action:.prepend,value:"Bạn vừa nhận "),.init(action:.append,value:" đồng")])
+    }
+    func testAmountAndBalance() async throws {
+        let result = try await NotificationAutomation.process(makeFlow(),body:"TK 1234 +1.250.000 VND; SD 9.000.000 VND")
+        XCTAssertEqual(result,"Bạn vừa nhận 1250000 đồng")
+    }
+    func testCommaAmount() async throws {
+        let result = try await NotificationAutomation.process(makeFlow(),body:"+ 25,000 VND")
+        XCTAssertEqual(result,"Bạn vừa nhận 25000 đồng")
+    }
+    func testNoMatchOrAmbiguous() async {
+        for body in ["OTP 123456", "SD 1.000.000 VND", "+100 VND +200 VND", "-100 VND"] {
+            do { _ = try await NotificationAutomation.process(makeFlow(),body:body); XCTFail("Should not match") } catch {}
+        }
+    }
+    func testOriginalBodyRestored() async throws {
+        let flow = Workflow(name:"Restore",steps:[.init(action:.text,value:"changed"),.init(action:.notificationBody)])
+        let result = try await NotificationAutomation.process(flow,body:"original")
+        XCTAssertEqual(result,"original")
+    }
+    func testMissingNotificationContext() async {
+        do { _ = try await Engine().run(makeFlow(),input:"sample") { _,_,_ in throw FlowError.denied }; XCTFail("Missing context") } catch {}
+    }
+    func testUnsafeRegexRejected() {
+        for pattern in ["(a+)+", "(a){1,4}", "a*", "(?=a)", #"\1"#, "a{0,64}a{0,64}"] { XCTAssertThrowsError(try SafeRegex.compile(pattern)) }
+    }
+    func testLiteralReplacement() throws {
+        XCTAssertEqual(try SafeRegex.replace("[0-9]",in:"1",with:"$1"),"$1")
+    }
+    func testSpeechAndNetworkBlockedInAutomation() async {
+        for action in [Action.speakText,.httpGet,.dbAppend,.aiText] {
+            let flow = Workflow(name:"Blocked",steps:[.init(action:.notificationBody),.init(action:action)])
+            do { _ = try await NotificationAutomation.process(flow,body:"x"); XCTFail("Effects not allowed") } catch {}
+        }
+    }
+    func testSpeakNeedsApproval() { XCTAssertTrue(Action.speakText.needsApproval) }
+}
