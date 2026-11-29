@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 56 — compile check (no artwork)
+name: ViePN Plus+ Build 56 — unsigned IPA (preview)
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  compile:
+  build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -18,5 +18,26 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Compile iOS app (assets excluded; not a release)
-        run: xcodebuild -project ViePNPlus.xcodeproj -scheme ViePNPlus -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned iOS app
+        run: xcodebuild -project ViePNPlus.xcodeproj -scheme ViePNPlus -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA and validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/ViePNPlus.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "56"
+          mkdir -p package/Payload dist
+          ditto "$APP" package/Payload/ViePNPlus.app
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.0_build56_preview_unsigned.ipa Payload)
+          unzip -t dist/*.ipa
+          ls -lh dist
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViePNPlus-build56-preview-unsigned-IPA
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14
