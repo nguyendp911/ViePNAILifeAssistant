@@ -46,13 +46,19 @@ struct CalendarHome: View {
         GeometryReader { g in
             let h = g.size.height/2
             ZStack(alignment: .top) {
-                Color(red:0.97,green:0.95,blue:0.91).ignoresSafeArea()
-                VStack(spacing:0) {
-                    Color.clear.frame(height:h)
-                    PremiumPaperBackground().frame(height:h)
-                }
+                // One continuous paper canvas. Original torn artwork sits above it.
+                PremiumPaperBackground()
+                    .frame(width:g.size.width,height:g.size.height)
                 Image(actualTheme.asset).resizable().interpolation(.high)
                     .frame(width:g.size.width,height:g.size.height)
+                    .mask(alignment:.top) {
+                        VStack(spacing:0) {
+                            Color.white.frame(height:max(0,h-8))
+                            LinearGradient(colors:[.white,.clear],startPoint:.top,endPoint:.bottom)
+                                .frame(height:18)
+                            Color.clear
+                        }
+                    }
                     .allowsHitTesting(false).accessibilityHidden(true)
                 VStack(spacing:0) {
                     Color.clear.frame(height:h).allowsHitTesting(false)
@@ -61,6 +67,7 @@ struct CalendarHome: View {
                 header(height:h).frame(width:g.size.width,height:h,alignment:.top)
             }.clipped()
         }
+        .background(PremiumPalette.paper.ignoresSafeArea())
         .preferredColorScheme(.light)
         .sheet(isPresented:$showSettings) { themeSheet }
         .sheet(isPresented:$showJump) {
