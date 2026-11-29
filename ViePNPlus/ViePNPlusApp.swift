@@ -49,11 +49,15 @@ struct CalendarHome: View {
                 Color(red:0.97,green:0.95,blue:0.91).ignoresSafeArea()
                 VStack(spacing:0) {
                     Color.clear.frame(height:h)
-                    lowerPanel.frame(height:h)
+                    PremiumPaperBackground().frame(height:h)
                 }
                 Image(actualTheme.asset).resizable().interpolation(.high)
                     .frame(width:g.size.width,height:g.size.height)
                     .allowsHitTesting(false).accessibilityHidden(true)
+                VStack(spacing:0) {
+                    Color.clear.frame(height:h).allowsHitTesting(false)
+                    lowerPanel.frame(height:h)
+                }
                 header(height:h).frame(width:g.size.width,height:h,alignment:.top)
             }.clipped()
         }
@@ -175,33 +179,7 @@ struct CalendarHome: View {
     }
     private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { selected = d } }
     private var lowerPanel: some View {
-        VStack(alignment:.leading,spacing:9) {
-            Picker("Nội dung",selection:$panel) { Text("Ngày đã chọn").tag("today"); Text("Kỷ niệm").tag("memory") }.pickerStyle(.segmented)
-            ScrollView(showsIndicators:false) {
-                if panel == "memory" { memoryPanel } else { dayPanel }
-            }.frame(maxHeight:.infinity)
-        }.padding(.horizontal,18).padding(.top,12).padding(.bottom,8)
-    }
-    private var dayPanel: some View {
-        VStack(alignment:.leading,spacing:12) {
-            HStack(alignment:.center,spacing:15) {
-                Text("\(lunar.day)").font(.system(size:56,weight:.light,design:.serif)).foregroundStyle(Color(red:0.65,green:0.15,blue:0.11)).monospacedDigit()
-                VStack(alignment:.leading,spacing:4) { Text("Ngày \(lunar.day) tháng \(lunar.month)\(lunar.leap ? " nhuận" : "") âm").font(.headline); Text(solarLabel).font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-            }
-            HStack(spacing:10) { info("Can Chi",LunarCalendar.dayName(selected),"moon.stars"); info("Tiết khí",LunarCalendar.term(selected),"sun.max") }
-            if let event = LunarCalendar.event(selected) { Label(event,systemImage:"sparkles").font(.subheadline.bold()).foregroundStyle(.red).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.85),in:RoundedRectangle(cornerRadius:14)) }
-            Text("Ghi chú trong ngày").font(.subheadline.bold())
-            TextField("Thêm việc cần nhớ…",text:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),axis:.vertical).lineLimit(2...4).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12))
-        }.padding(.bottom,8)
-    }
-    private func info(_ title:String,_ value:String,_ icon:String) -> some View { VStack(alignment:.leading,spacing:6) { Label(title,systemImage:icon).font(.caption).foregroundStyle(.secondary); Text(value).font(.subheadline.bold()) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.85),in:RoundedRectangle(cornerRadius:14)) }
-    private var memoryPanel: some View {
-        VStack(alignment:.leading,spacing:12) {
-            if let photo { Image(uiImage:photo).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:260).clipShape(RoundedRectangle(cornerRadius:16)) }
-            else { VStack(spacing:8) { Image(systemName:"photo.on.rectangle.angled").font(.system(size:38,weight:.light)); Text("Lưu một khoảnh khắc của ngày này").font(.subheadline) }.foregroundStyle(.secondary).frame(maxWidth:.infinity,minHeight:125).background(.white.opacity(0.8),in:RoundedRectangle(cornerRadius:16)) }
-            HStack { PhotosPicker(selection:$picker,matching:.images) { Label(photo == nil ? "Thêm ảnh" : "Đổi ảnh",systemImage:"plus.circle") }.buttonStyle(.borderedProminent); if photo != nil { Button("Xóa ảnh",role:.destructive) { try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil }.buttonStyle(.bordered) } }
-        }
+        PremiumDayPanel(selected:selected, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil})
     }
     private func photoURL(_ key:String) -> URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("memory-\(key).jpg") }
     private func loadDay() { note = UserDefaults.standard.string(forKey:"note."+dayKey) ?? ""; photo = UIImage(contentsOfFile:photoURL(dayKey).path); picker = nil }

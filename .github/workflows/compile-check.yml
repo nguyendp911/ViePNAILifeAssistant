@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 57 — full artwork IPA
+name: ViePN Plus+ Build 58 — Premium Lunar UI
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -58,15 +58,18 @@ jobs:
           for name in original spring summer autumn christmas mai lantern; do
             grep -q "theme_$name" /tmp/assets.json || { echo "::error::Missing compiled theme $name"; exit 1; }
           done
+          for name in premium_paper premium_title premium_day_frame premium_info premium_tab_base premium_tab_active premium_cta; do
+            grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
+          done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "57"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "58"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.1_build57_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.2_build58_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build57-full-artwork-unsigned-IPA
+          name: ViePNPlus-build58-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
