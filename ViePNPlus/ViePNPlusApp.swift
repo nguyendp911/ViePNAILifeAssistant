@@ -69,49 +69,103 @@ struct CalendarHome: View {
         }
         .alert("Không thể lưu ảnh",isPresented:$photoError) { Button("OK",role:.cancel) {} }
     }
+    // The approved artwork is the calendar's only background.
+    private var darkArtwork: Bool { actualTheme == .christmas || actualTheme == .lantern }
+    private var calendarInk: Color { darkArtwork ? Color(red:1,green:0.98,blue:0.89) : Color(red:0.24,green:0.10,blue:0.04) }
+    private var lunarInk: Color { darkArtwork ? Color(red:1,green:0.90,blue:0.70) : Color(red:0.32,green:0.17,blue:0.05) }
+    private var festivalInk: Color { darkArtwork ? Color(red:1,green:0.83,blue:0.46) : Color(red:0.58,green:0.06,blue:0.08) }
+    private var inkShadow: Color { darkArtwork ? .black.opacity(0.85) : .white.opacity(0.8) }
     private func header(height:CGFloat) -> some View {
-        let compact = height < 365
-        return VStack(spacing:compact ? 3 : 5) {
-            HStack { Button { showModules = true } label: { Image(systemName:"square.grid.2x2").font(.system(size:15,weight:.semibold)).frame(width:36,height:34).background(.ultraThinMaterial,in:Circle()) }.accessibilityLabel("Tiện ích")
-                Spacer(); Text("ViePN Plus+").font(.system(size:17,weight:.heavy,design:.rounded)).padding(.horizontal,12).padding(.vertical,5).background(.ultraThinMaterial,in:Capsule()); Spacer()
-                Button { showSettings = true } label: { Image(systemName:"paintpalette").font(.system(size:15,weight:.semibold)).frame(width:36,height:34).background(.ultraThinMaterial,in:Circle()) }.accessibilityLabel("Chủ đề")
-            }.foregroundStyle(Color(red:0.32,green:0.15,blue:0.08))
-            VStack(spacing:compact ? 2 : 4) {
+        // Reserve the bottom of the artwork for its gold clouds and torn paper.
+        let usable = height * 0.73
+        let compact = usable < 260
+        let slots = calendarSlots()
+        let rows = CGFloat(slots.count / 7)
+        let cellHeight = max(17, min(35, (usable - (compact ? 101 : 116)) / rows))
+        return VStack(spacing:3) {
+            HStack {
+                Button { showModules = true } label: {
+                    Image(systemName:"square.grid.2x2").font(.system(size:15,weight:.semibold)).frame(width:36,height:30)
+                }.accessibilityLabel("Tiện ích")
+                Spacer()
+                Text("ViePN Plus+").font(.system(size:16,weight:.heavy,design:.rounded))
+                Spacer()
+                Button { showSettings = true } label: {
+                    Image(systemName:"paintpalette").font(.system(size:15,weight:.semibold)).frame(width:36,height:30)
+                }.accessibilityLabel("Chủ đề")
+            }.foregroundStyle(calendarInk)
+            VStack(spacing:2) {
                 HStack(spacing:8) {
-                    Button { move(-1) } label: { Image(systemName:"chevron.left").frame(width:32,height:28) }.accessibilityLabel("Tháng trước")
-                    Spacer(); Button { showJump = true } label: { HStack(spacing:4) { Text("Tháng \(month), \(year)").font(.system(size:compact ? 17 : 20,weight:.bold)); Image(systemName:"chevron.down").font(.system(size:10,weight:.semibold)) } }; Spacer()
-                    Button { move(1) } label: { Image(systemName:"chevron.right").frame(width:32,height:28) }.accessibilityLabel("Tháng sau")
+                    Button { move(-1) } label: { Image(systemName:"chevron.left").frame(width:32,height:24) }.accessibilityLabel("Tháng trước")
+                    Spacer()
+                    Button { showJump = true } label: {
+                        HStack(spacing:4) {
+                            Text("Tháng \(month), \(String(year))").font(.system(size:compact ? 16 : 19,weight:.bold))
+                            Image(systemName:"chevron.down").font(.system(size:10,weight:.semibold))
+                        }
+                    }
+                    Spacer()
+                    Button { move(1) } label: { Image(systemName:"chevron.right").frame(width:32,height:24) }.accessibilityLabel("Tháng sau")
                 }
-                HStack { Text("Âm lịch \(lunar.month)\(lunar.leap ? " nhuận" : "") · \(LunarCalendar.yearName(lunar.year))").font(.system(size:11,weight:.semibold)); Spacer(); Button("Hôm nay") { selected = cal.startOfDay(for:Date()) }.font(.system(size:11,weight:.bold)) }
-                HStack(spacing:0) { ForEach(["T2","T3","T4","T5","T6","T7","CN"],id:\.self) { w in Text(w).font(.system(size:10,weight:.bold)).foregroundStyle(w == "CN" ? Color.red : Color.secondary).frame(maxWidth:.infinity) } }
-                let slots = calendarSlots()
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:2),count:7),spacing:1) {
-                    ForEach(slots.indices,id:\.self) { i in
-                        if let date = slots[i] { dayCell(date, height:compact ? max(23,min(29,(height-135)/6)) : min(39,max(30,(height-155)/6))) }
-                        else { Color.clear.frame(height:compact ? max(23,min(29,(height-135)/6)) : min(39,max(30,(height-155)/6))) }
+                HStack {
+                    Text("Âm lịch \(lunar.month)\(lunar.leap ? " nhuận" : "") · \(LunarCalendar.yearName(lunar.year))").font(.system(size:11,weight:.semibold))
+                    Spacer()
+                    Button("Hôm nay") { selected = cal.startOfDay(for:Date()) }.font(.system(size:11,weight:.bold))
+                }
+                HStack(spacing:2) {
+                    ForEach(["T2","T3","T4","T5","T6","T7","CN"],id:\.self) { w in
+                        Text(w).font(.system(size:10,weight:.bold)).foregroundStyle(w == "CN" ? festivalInk : lunarInk).frame(maxWidth:.infinity)
                     }
                 }
-            }.padding(.horizontal,10).padding(.vertical,compact ? 5 : 8)
-                .background(Color(red:1,green:0.98,blue:0.92).opacity(0.88),in:RoundedRectangle(cornerRadius:17))
-                .overlay(RoundedRectangle(cornerRadius:17).strokeBorder(.white.opacity(0.65),lineWidth:1))
-                .foregroundStyle(Color(red:0.24,green:0.13,blue:0.08))
-                .gesture(DragGesture(minimumDistance:40).onEnded { if abs($0.translation.width) > abs($0.translation.height) { move($0.translation.width < 0 ? 1 : -1) } })
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:2),count:7),spacing:1) {
+                    ForEach(slots.indices,id:\.self) { i in
+                        if let date = slots[i] { dayCell(date,height:cellHeight) }
+                        else { Color.clear.frame(height:cellHeight) }
+                    }
+                }
+            }
+            .padding(.horizontal,4)
+            .foregroundStyle(calendarInk)
+            .gesture(DragGesture(minimumDistance:40).onEnded { if abs($0.translation.width) > abs($0.translation.height) { move($0.translation.width < 0 ? 1 : -1) } })
             Spacer(minLength:0)
-        }.padding(.horizontal,14).padding(.top,5)
+        }
+        .buttonStyle(.plain)
+        .shadow(color:inkShadow,radius:1,x:0,y:1)
+        .padding(.horizontal,22)
+        .padding(.top,5)
     }
     private func calendarSlots() -> [Date?] {
         let first = LunarCalendar.date(year,month,1), count = cal.range(of:.day,in:.month,for:first)!.count
         let offset = (cal.component(.weekday,from:first)+5)%7
-        return Array(repeating:nil,count:offset)+(1...count).map { Optional(LunarCalendar.date(year,month,$0)) }+Array(repeating:nil,count:42-offset-count)
+        let total = ((offset + count + 6) / 7) * 7
+        return Array(repeating:nil,count:offset)+(1...count).map { Optional(LunarCalendar.date(year,month,$0)) }+Array(repeating:nil,count:total-offset-count)
     }
     private func dayCell(_ date:Date,height:CGFloat) -> some View {
         let l = LunarCalendar.convert(date), isSelected = cal.isDate(selected,inSameDayAs:date), isToday = cal.isDateInToday(date)
         let sunday = cal.component(.weekday,from:date) == 1
+        let special = l.day == 1 || l.day == 15
+        let dayColor = isSelected ? Color.white : (sunday ? festivalInk : calendarInk)
+        let lunarColor = isSelected ? Color.white : (special ? festivalInk : lunarInk)
         return Button { selected = date } label: {
-            VStack(spacing:1) {
-                Text("\(cal.component(.day,from:date))").font(.system(size:14,weight:isSelected ? .bold : .semibold)).foregroundStyle(isSelected ? Color.white : sunday ? .red : .primary)
-                Text(l.day == 1 ? "1/\(l.month)" : "\(l.day)").font(.system(size:9,weight:l.day == 1 || l.day == 15 ? .bold : .regular)).foregroundStyle(isSelected ? Color.white : l.day == 1 || l.day == 15 ? Color.red : Color.secondary)
-            }.frame(maxWidth:.infinity).frame(height:height).background(isSelected ? Color(red:0.69,green:0.12,blue:0.12) : Color.clear,in:RoundedRectangle(cornerRadius:9)).overlay(RoundedRectangle(cornerRadius:9).strokeBorder(isToday && !isSelected ? Color.orange : .clear,lineWidth:1))
+            VStack(spacing:0) {
+                Text("\(cal.component(.day,from:date))")
+                    .font(.system(size:height < 23 ? 12 : 15,weight:isSelected ? .bold : .semibold))
+                    .foregroundStyle(dayColor)
+                Text(l.day == 1 ? "1/\(l.month)" : "\(l.day)")
+                    .font(.system(size:height < 23 ? 8 : 10,weight:special ? .bold : .medium))
+                    .foregroundStyle(lunarColor)
+            }
+            .frame(maxWidth:.infinity)
+            .frame(height:height)
+            .background {
+                if isSelected { RoundedRectangle(cornerRadius:8).fill(Color(red:0.53,green:0.08,blue:0.08).opacity(0.94)) }
+            }
+            .overlay {
+                if isSelected || isToday {
+                    RoundedRectangle(cornerRadius:8).strokeBorder(isSelected ? Color(red:1,green:0.80,blue:0.36) : festivalInk,lineWidth:isSelected ? 1.2 : 1)
+                }
+            }
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm")
     }
     private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { selected = d } }
