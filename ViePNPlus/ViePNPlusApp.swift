@@ -59,7 +59,12 @@ struct CalendarHome: View {
         }
         .preferredColorScheme(.light)
         .sheet(isPresented:$showSettings) { themeSheet }
-        .sheet(isPresented:$showJump) { VStack(spacing:20) { Text("Chọn ngày").font(.title2.bold()); DatePicker("Ngày dương lịch",selection:$selected,in:dateRange,displayedComponents:.date).datePickerStyle(.graphical).environment(\.calendar,cal).environment(\.timeZone,cal.timeZone).environment(\.locale,Locale(identifier:"vi_VN")); Button("Xong") { showJump = false }.buttonStyle(.borderedProminent) }.padding().presentationDetents([.medium,.large]) }
+        .sheet(isPresented:$showJump) {
+            PremiumDatePicker(selection:$selected, theme:actualTheme, range:dateRange)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
+                .presentationCornerRadius(28)
+        }
         .sheet(isPresented:$showModules) { VStack(alignment:.leading,spacing:20) { Text("ViePN Plus+").font(.largeTitle.bold()); Text("Tiện ích của bạn").foregroundStyle(.secondary); Label("Lịch Âm",systemImage:"calendar").font(.title3.bold()); Text("Module đầu tiên đang hoạt động. Các tiện ích khác có thể được bổ sung vào đây.").foregroundStyle(.secondary); Spacer(); Button("Đóng") { showModules = false }.buttonStyle(.borderedProminent) }.padding(24).presentationDetents([.medium]) }
         .onAppear(perform:loadDay)
         .onChange(of:dayKey) { _,_ in loadDay() }
@@ -202,5 +207,137 @@ struct CalendarHome: View {
     private func loadDay() { note = UserDefaults.standard.string(forKey:"note."+dayKey) ?? ""; photo = UIImage(contentsOfFile:photoURL(dayKey).path); picker = nil }
     private var themeSheet: some View {
         NavigationStack { ScrollView { LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:16) { ForEach(Theme.allCases) { t in Button { theme = t.rawValue; showSettings = false } label: { VStack(spacing:6) { if t == .auto { Image(systemName:"calendar.badge.clock").font(.largeTitle).frame(maxWidth:.infinity).frame(height:105).background(.orange.opacity(0.13),in:RoundedRectangle(cornerRadius:12)) } else { GeometryReader { p in Image(t.asset).resizable().frame(width:p.size.width,height:p.size.height*2,alignment:.top) }.frame(height:105).clipped().clipShape(RoundedRectangle(cornerRadius:12)) }; HStack { Text(t.name).font(.subheadline.bold()); Spacer(); if theme == t.rawValue { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) } } }.padding(8).background(Color.white,in:RoundedRectangle(cornerRadius:15)) }.buttonStyle(.plain) } }.padding() }.background(Color(red:0.97,green:0.95,blue:0.91)).navigationTitle("Bộ chủ đề").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Đóng") { showSettings = false } } } }
+    }
+}
+
+private struct PremiumDatePicker: View {
+    @Binding var selection: Date
+    let theme: Theme
+    let range: ClosedRange<Date>
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: Date
+    @State private var displayed: Date
+    private let cal = LunarCalendar.civil
+    init(selection: Binding<Date>, theme: Theme, range: ClosedRange<Date>) {
+        _selection = selection; self.theme = theme; self.range = range
+        _draft = State(initialValue: selection.wrappedValue)
+        _displayed = State(initialValue: selection.wrappedValue)
+    }
+    private var tint: Color {
+        switch theme {
+        case .summer: Color(red:0.04,green:0.38,blue:0.36)
+        case .mai, .autumn: Color(red:0.48,green:0.28,blue:0.08)
+        default: Color(red:0.49,green:0.08,blue:0.15)
+        }
+    }
+    private let gold = Color(red:0.83,green:0.64,blue:0.31)
+    private var year: Int { cal.component(.year,from:displayed) }
+    private var month: Int { cal.component(.month,from:displayed) }
+    private var lunar: LunarDate { LunarCalendar.convert(draft) }
+    private var solarTitle: String { let f = DateFormatter(); f.locale = Locale(identifier:"vi_VN"); f.calendar = cal; f.timeZone = cal.timeZone; f.dateFormat = "EEEE, dd/MM/yyyy"; return f.string(from:draft) }
+    private var slots: [Date?] {
+        let first = LunarCalendar.date(year,month,1)
+        let count = cal.range(of:.day,in:.month,for:first)?.count ?? 0
+        let offset = (cal.component(.weekday,from:first)+5)%7
+        return Array(repeating:nil,count:offset)+(0..<count).map { Optional(LunarCalendar.date(year,month,$0+1)) }+Array(repeating:nil,count:42-offset-count)
+    }
+    var body: some View {
+        VStack(spacing:0) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName:"xmark").font(.system(size:15,weight:.semibold)).frame(width:44,height:44)
+                }.accessibilityLabel("Đóng")
+                Spacer()
+                VStack(spacing:3) {
+                    Text("CHỌN NGÀY").font(.system(size:19,weight:.bold,design:.serif))
+                    Text("LỊCH ÂM · DƯƠNG").font(.system(size:10,weight:.semibold)).tracking(2)
+                }
+                Spacer()
+                Button { draft = min(max(cal.startOfDay(for:Date()),range.lowerBound),range.upperBound); displayed = draft } label: {
+                    Image(systemName:"calendar.badge.clock").font(.system(size:21)).frame(width:44,height:44)
+                }.accessibilityLabel("Hôm nay")
+            }.foregroundStyle(.white).padding(.horizontal,16).padding(.vertical,14)
+                .background {
+                    ZStack {
+                        tint
+                        GeometryReader { g in
+                            Image(theme.asset).resizable().scaledToFill().frame(width:g.size.width,height:g.size.height*2,alignment:.top).clipped()
+                        }.clipped().opacity(0.35)
+                        tint.opacity(0.55)
+                    }.clipped()
+                }
+            ScrollView(showsIndicators:false) {
+                VStack(spacing:18) {
+                    HStack(spacing:16) {
+                        Text(String(cal.component(.day,from:draft))).font(.system(size:54,weight:.light,design:.serif)).foregroundStyle(tint)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(solarTitle).font(.subheadline.weight(.semibold))
+                            Text("Âm lịch · "+lunar.label).font(.subheadline).foregroundStyle(tint)
+                            Text(LunarCalendar.dayName(draft)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }.padding(16).background(.white,in:RoundedRectangle(cornerRadius:20))
+                        .overlay { RoundedRectangle(cornerRadius:20).strokeBorder(gold.opacity(0.5)) }
+                    HStack {
+                        arrow(-1)
+                        Spacer()
+                        Menu {
+                            ForEach(1...12,id:\.self) { m in Button("Tháng \(m)") { jump(year,m) } }
+                        } label: { Text("Tháng \(month)").font(.headline) }
+                        Picker("Năm",selection:Binding(get:{year},set:{jump($0,month)})) {
+                            ForEach(1901...2099,id:\.self) { y in Text(String(y)).tag(y) }
+                        }.pickerStyle(.menu)
+                        Spacer()
+                        arrow(1)
+                    }.foregroundStyle(tint)
+                    HStack(spacing:0) {
+                        ForEach(["T2","T3","T4","T5","T6","T7","CN"],id:\.self) { w in
+                            Text(w).font(.caption.bold()).foregroundStyle(w == "CN" ? tint : Color.secondary).frame(maxWidth:.infinity)
+                        }
+                    }
+                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:7),spacing:5) {
+                        ForEach(slots.indices,id:\.self) { i in
+                            if let date = slots[i] { cell(date) }
+                            else { Color.clear.frame(height:46) }
+                        }
+                    }.gesture(DragGesture(minimumDistance:35).onEnded { v in
+                        if abs(v.translation.width)>abs(v.translation.height) { move(v.translation.width<0 ? 1 : -1) }
+                    })
+                    HStack(spacing:12) {
+                        Label("Mùng 1 / Rằm",systemImage:"moon.circle").foregroundStyle(tint)
+                        Spacer()
+                        Button("Về hôm nay") { draft = min(max(cal.startOfDay(for:Date()),range.lowerBound),range.upperBound); displayed = draft }
+                    }.font(.caption.weight(.semibold)).foregroundStyle(tint)
+                }.padding(20)
+            }
+            Button { selection = draft; dismiss() } label: {
+                Label("Xác nhận ngày",systemImage:"checkmark").font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth:.infinity).padding(16).background(tint,in:RoundedRectangle(cornerRadius:17))
+                    .overlay { RoundedRectangle(cornerRadius:17).strokeBorder(gold,lineWidth:1) }
+            }.padding(.horizontal,20).padding(.vertical,12)
+        }.background(Color(red:0.98,green:0.96,blue:0.92)).buttonStyle(.plain).tint(tint)
+    }
+    private func jump(_ y:Int,_ m:Int) { displayed = LunarCalendar.date(y,m,1) }
+    private func move(_ delta:Int) {
+        if let date = cal.date(byAdding:.month,value:delta,to:LunarCalendar.date(year,month,1)), range.contains(date) { withAnimation(.easeInOut(duration:0.18)) { displayed = date } }
+    }
+    private func arrow(_ delta:Int) -> some View {
+        Button { move(delta) } label: { Image(systemName:delta<0 ? "chevron.left" : "chevron.right").font(.headline).frame(width:40,height:40).background(.white,in:Circle()) }
+            .accessibilityLabel(delta<0 ? "Tháng trước" : "Tháng sau")
+    }
+    private func cell(_ date:Date) -> some View {
+        let l = LunarCalendar.convert(date)
+        let chosen = cal.isDate(draft,inSameDayAs:date)
+        let special = l.day == 1 || l.day == 15
+        return Button { draft = date; UISelectionFeedbackGenerator().selectionChanged() } label: {
+            VStack(spacing:3) {
+                Text(String(cal.component(.day,from:date))).font(.system(size:17,weight:.semibold))
+                Text(l.day == 1 ? "1/\(l.month)" : String(l.day)).font(.system(size:10,weight:special ? .bold : .regular))
+                    .foregroundStyle(chosen ? Color.white : (special ? tint : Color.secondary))
+            }.foregroundStyle(chosen ? Color.white : (cal.component(.weekday,from:date)==1 ? tint : Color.primary))
+                .frame(maxWidth:.infinity).frame(height:46)
+                .background(chosen ? tint : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:11))
+                .overlay { RoundedRectangle(cornerRadius:11).strokeBorder(chosen || cal.isDateInToday(date) ? gold : Color.clear,lineWidth:1.3) }
+        }.disabled(!range.contains(date)).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm").accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
