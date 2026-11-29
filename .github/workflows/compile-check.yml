@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 58 — Premium Lunar UI
+name: ViePN Plus+ Build 59 — Premium Lunar UI
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -38,6 +38,21 @@ jobs:
               print('PASS',theme,p.stat().st_size)
           assert (root/'AppIcon.appiconset/icon.png').is_file()
           PY
+      - name: Verify premium PNG artwork before build
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import pathlib, json
+          root = pathlib.Path('ViePNPlus/PremiumLowerPanel.xcassets')
+          names = 'premium_backgrounds_paper_clouds_01 premium_backgrounds_paper_clouds_02 premium_backgrounds_paper_clouds_03 premium_backgrounds_paper_clouds_04 premium_backgrounds_paper_clouds_05 premium_buttons_circle_cloud premium_buttons_cta_cloud premium_buttons_tab_normal premium_buttons_tab_selected premium_frames_day_dual_calendar premium_frames_info_cloud premium_frames_info_simple premium_frames_mountain_panel premium_frames_paper_panel premium_frames_tet_panel premium_frames_title_cloud premium_icons_add_calendar premium_icons_calendar premium_icons_check premium_icons_chevron_left premium_icons_chevron_right premium_icons_family premium_icons_flame premium_icons_hourglass premium_icons_incense premium_icons_lotus premium_icons_moon premium_icons_note premium_icons_photo premium_icons_reminder premium_icons_solar_term premium_icons_star premium_icons_yinyang premium_layers_torn_cloud_overlay premium_ornaments_divider'.split()
+          assert len(names) == 35
+          for name in names:
+              folder = root / (name + '.imageset')
+              png = folder / 'asset.png'
+              assert png.read_bytes()[:8] == b'\x89PNG\r\n\x1a\n', png
+              assert any(i.get('filename') == 'asset.png' for i in json.loads((folder/'Contents.json').read_text())['images']), folder
+              print('PASS', name)
+          PYTHON
       - name: Test lunar calendar
         run: |
           swiftc -O ViePNPlus/LunarCalendar.swift Tests/main.swift -o /tmp/lunar-tests
@@ -58,18 +73,18 @@ jobs:
           for name in original spring summer autumn christmas mai lantern; do
             grep -q "theme_$name" /tmp/assets.json || { echo "::error::Missing compiled theme $name"; exit 1; }
           done
-          for name in premium_paper premium_title premium_day_frame premium_info premium_tab_base premium_tab_active premium_cta; do
+          for name in premium_backgrounds_paper_clouds_01 premium_backgrounds_paper_clouds_02 premium_backgrounds_paper_clouds_03 premium_backgrounds_paper_clouds_04 premium_backgrounds_paper_clouds_05 premium_buttons_circle_cloud premium_buttons_cta_cloud premium_buttons_tab_normal premium_buttons_tab_selected premium_frames_day_dual_calendar premium_frames_info_cloud premium_frames_info_simple premium_frames_mountain_panel premium_frames_paper_panel premium_frames_tet_panel premium_frames_title_cloud premium_icons_add_calendar premium_icons_calendar premium_icons_check premium_icons_chevron_left premium_icons_chevron_right premium_icons_family premium_icons_flame premium_icons_hourglass premium_icons_incense premium_icons_lotus premium_icons_moon premium_icons_note premium_icons_photo premium_icons_reminder premium_icons_solar_term premium_icons_star premium_icons_yinyang premium_layers_torn_cloud_overlay premium_ornaments_divider; do
             grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
           done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "58"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "59"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.2_build58_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.3_build59_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build58-full-artwork-unsigned-IPA
+          name: ViePNPlus-build59-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14

@@ -15,7 +15,7 @@ struct PremiumPaperBackground: View {
         GeometryReader { g in
             ZStack {
                 PremiumPalette.paper
-                Image("premium_paper").resizable().scaledToFill()
+                Image("premium_backgrounds_paper_clouds_01").resizable().scaledToFill()
             }.frame(width:g.size.width,height:g.size.height).clipped()
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -60,7 +60,7 @@ struct PremiumDayPanel: View {
                     .font(.system(size:compact ? 17 : 20,weight:.bold,design:.serif))
                     .foregroundStyle(PremiumPalette.red)
                     .frame(width:min(245,g.size.width*0.64),height:compact ? 30 : 37)
-                    .background { PremiumPlate(asset:"premium_title") }
+                    .background { PremiumPlate(asset:"premium_frames_title_cloud") }
                     .shadow(color:PremiumPalette.gold.opacity(0.18),radius:3,y:2)
                     .accessibilityAddTraits(.isHeader)
                 tabBar
@@ -84,7 +84,7 @@ struct PremiumDayPanel: View {
                             Image(systemName:"chevron.right").font(.system(size:11,weight:.semibold))
                         }.foregroundStyle(Color(red:1,green:0.96,blue:0.85))
                             .frame(maxWidth:270).frame(height:compact ? 35 : 42)
-                            .background { PremiumPlate(asset:"premium_cta") }
+                            .background { PremiumPlate(asset:"premium_buttons_cta_cloud") }
                     }.buttonStyle(.plain).shadow(color:PremiumPalette.red.opacity(0.22),radius:3,y:2)
                 }
             }.padding(.horizontal,pad).padding(.top,compact ? 16 : 19).padding(.bottom,7)
@@ -98,7 +98,7 @@ struct PremiumDayPanel: View {
             tab("Vạn sự","moon.stars","fortune")
             tab("Kỷ niệm","photo","memory")
         }.padding(3)
-        .background { PremiumPlate(asset:"premium_tab_base") }
+        .background { PremiumPlate(asset:"premium_buttons_tab_normal") }
         .shadow(color:PremiumPalette.gold.opacity(0.12),radius:3,y:2)
     }
     private func tab(_ title:String,_ icon:String,_ value:String) -> some View {
@@ -112,7 +112,7 @@ struct PremiumDayPanel: View {
                 Text(title).font(.system(size:13,weight:.semibold,design:.serif)).lineLimit(1).minimumScaleFactor(0.8)
             }.foregroundStyle(active ? Color.white : PremiumPalette.muted)
             .frame(maxWidth:.infinity).frame(height:31)
-            .background { if active { PremiumPlate(asset:"premium_tab_active") } }
+            .background { if active { PremiumPlate(asset:"premium_buttons_tab_selected") } }
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -123,7 +123,7 @@ struct PremiumDayPanel: View {
                     Text(weekday).font(.system(size:11,weight:.semibold,design:.serif))
                         .foregroundStyle(.white)
                         .padding(.horizontal,10).padding(.vertical,4)
-                        .background { PremiumPlate(asset:"premium_tab_active") }
+                        .background { PremiumPlate(asset:"premium_buttons_tab_selected") }
                     Text(String(day)).font(.system(size:compact ? 47 : 56,weight:.bold,design:.serif))
                         .monospacedDigit().foregroundStyle(PremiumPalette.red)
                         .contentTransition(.numericText())
@@ -131,8 +131,8 @@ struct PremiumDayPanel: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }.padding(9)
                     .frame(maxWidth:.infinity,minHeight:compact ? 108 : 124)
-                    .background { PremiumPlate(asset:"premium_day_frame") }
-                    .shadow(color:PremiumPalette.gold.opacity(0.23),radius:4,y:3)
+                    
+                    
                     .frame(maxWidth:140)
                 Rectangle().fill(PremiumPalette.gold.opacity(0.27)).frame(width:1,height:compact ? 95 : 113)
                 VStack(alignment:.leading,spacing:5) {
@@ -142,7 +142,7 @@ struct PremiumDayPanel: View {
                     rule
                     detail("Tiết khí",LunarCalendar.term(selected),"leaf")
                 }.frame(maxWidth:.infinity,alignment:.leading)
-            }
+            }.padding(8).background { PremiumPlate(asset:"premium_frames_day_dual_calendar") }
             HStack(spacing:8) {
                 infoTile("Ngày",auspicious ? "Hoàng đạo" : "Hắc đạo","sun.max")
                 infoTile("Nạp âm ngày",napAm,"flame")
@@ -150,7 +150,7 @@ struct PremiumDayPanel: View {
             if let event = LunarCalendar.event(selected) {
                 Label(event,systemImage:"sparkles").font(.system(size:13,weight:.semibold,design:.serif))
                     .frame(maxWidth:.infinity,alignment:.leading).padding(12)
-                    .background { PremiumPlate(asset:"premium_info") }
+                    .background { PremiumPlate(asset:"premium_frames_info_simple") }
             }
             notes
         }
@@ -170,7 +170,7 @@ struct PremiumDayPanel: View {
     private func infoTile(_ title:String,_ value:String,_ icon:String) -> some View {
         detail(title,value,icon).padding(.horizontal,9).padding(.vertical,9)
             .frame(maxWidth:.infinity,minHeight:51,alignment:.leading)
-            .background { PremiumPlate(asset:"premium_info") }
+            .background { PremiumPlate(asset:"premium_frames_info_simple") }
             .shadow(color:PremiumPalette.gold.opacity(0.14),radius:2,y:2)
     }
     private var fortuneContent: some View {
@@ -190,31 +190,31 @@ struct PremiumDayPanel: View {
             Label("Ghi chú trong ngày",systemImage:"square.and.pencil").font(.system(size:14,weight:.bold,design:.serif))
             TextField("Thêm việc cần nhớ…",text:$note,axis:.vertical).font(.subheadline).lineLimit(2...4)
         }.padding(13).frame(maxWidth:.infinity,alignment:.leading)
-            .background { PremiumPlate(asset:"premium_info") }
+            .background { PremiumPlate(asset:"premium_frames_info_simple") }
     }
     private var memoryContent: some View {
         VStack(alignment:.leading,spacing:10) {
             if let photo {
                 Image(uiImage:photo).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:250)
                     .clipShape(RoundedRectangle(cornerRadius:12)).padding(5)
-                    .background { PremiumPlate(asset:"premium_info") }
+                    .background { PremiumPlate(asset:"premium_frames_info_simple") }
             } else {
                 VStack(spacing:7) {
                     Image(systemName:"photo.on.rectangle.angled").font(.system(size:33,weight:.light)).foregroundStyle(PremiumPalette.gold)
                     Text("Lưu một khoảnh khắc của ngày này").font(.system(size:14,weight:.medium,design:.serif))
                 }.frame(maxWidth:.infinity,minHeight:100)
-                .background { PremiumPlate(asset:"premium_info") }
+                .background { PremiumPlate(asset:"premium_frames_info_simple") }
             }
             HStack {
                 PhotosPicker(selection:$picker,matching:.images) {
                     Label(photo == nil ? "Thêm ảnh" : "Đổi ảnh",systemImage:"plus.circle").font(.system(size:14,weight:.semibold,design:.serif))
                         .foregroundStyle(.white).frame(maxWidth:.infinity).frame(height:36)
-                        .background { PremiumPlate(asset:"premium_tab_active") }
+                        .background { PremiumPlate(asset:"premium_buttons_tab_selected") }
                 }.buttonStyle(.plain)
                 if photo != nil {
                     Button(role:.destructive,action:removePhoto) {
                         Text("Xóa ảnh").font(.system(size:14,weight:.medium,design:.serif)).foregroundStyle(PremiumPalette.red)
-                            .frame(maxWidth:.infinity).frame(height:36).background { PremiumPlate(asset:"premium_tab_base") }
+                            .frame(maxWidth:.infinity).frame(height:36).background { PremiumPlate(asset:"premium_buttons_tab_normal") }
                     }.buttonStyle(.plain)
                 }
             }
