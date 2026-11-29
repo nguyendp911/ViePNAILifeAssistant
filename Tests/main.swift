@@ -1,0 +1,22 @@
+import Foundation
+let cases: [(Int,Int,Int,LunarDate)] = [
+ (10,2,2024,.init(day:1,month:1,year:2024,leap:false)),
+ (29,1,2025,.init(day:1,month:1,year:2025,leap:false)),
+ (17,2,2026,.init(day:1,month:1,year:2026,leap:false)),
+ (6,2,2027,.init(day:1,month:1,year:2027,leap:false)),
+ (23,3,2023,.init(day:2,month:2,year:2023,leap:true)),
+ (25,7,2025,.init(day:1,month:6,year:2025,leap:true)),
+ (6,10,2025,.init(day:15,month:8,year:2025,leap:false)),
+ (17,9,2024,.init(day:15,month:8,year:2024,leap:false))]
+for (d,m,y,expected) in cases { let actual = LunarCalendar.convert(d,m,y); precondition(actual == expected,"\(d)/\(m)/\(y): \(actual) != \(expected)") }
+let c = LunarCalendar.civil
+var date = LunarCalendar.date(1901,1,1), count = 0
+let end = LunarCalendar.date(2099,12,31)
+var prev: LunarDate? = nil
+while date <= end {
+ let l = LunarCalendar.convert(date)
+ precondition((1...30).contains(l.day) && (1...12).contains(l.month), "\(date) \(l)")
+ if let p = prev { if l.day != 1 { precondition(l.day == p.day+1 && l.month == p.month && l.year == p.year && l.leap == p.leap, "\(date) \(p) -> \(l)") } else { precondition(p.day == 29 || p.day == 30) } }
+ prev = l; count += 1; date = c.date(byAdding:.day,value:1,to:date)!
+}
+print("PASS: \(cases.count) anchor dates; \(count) consecutive dates (1901–2099), lunar month transitions and valid day ranges.")

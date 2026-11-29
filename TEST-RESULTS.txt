@@ -1,1 +1,0 @@
-v0.6.1: 60 XCTest methods (3 new profile tests). CI runs Swift tests and SDK preflight. iOS build, Web Clip manual install/deep-link launch, Quick Actions cold/warm launch, photo selection and AI icon suggestions not device-verified. No claims of automatic profile installation.
