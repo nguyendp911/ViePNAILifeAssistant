@@ -1,7 +1,11 @@
-name: ViePN Plus+ Build 56 — unsigned IPA (preview)
+name: ViePN Plus+ Build 56 — full artwork IPA
 on:
   push:
     branches: [viepn-plus-build56-check]
+    paths:
+      - ViePNPlus-assets.zip
+      - 'ViePNPlus/**'
+      - project.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +14,30 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Require and verify original artwork pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f ViePNPlus-assets.zip ]; then
+            echo "::error::Missing approved artwork archive ViePNPlus-assets.zip. No preview IPA will be published."
+            exit 1
+          fi
+          echo '67041566973fe51ec5be2c257b9c9ca0680ac2a6fb7d11521462309e11e1dba8  ViePNPlus-assets.zip' | shasum -a 256 -c -
+          unzip -oq ViePNPlus-assets.zip -d ViePNPlus
+          python3 - <<'PY'
+          import pathlib, struct, json
+          root = pathlib.Path('ViePNPlus/Assets.xcassets')
+          for theme in ('original','spring','summer','autumn','christmas','mai','lantern'):
+              folder = root / ('theme_' + theme + '.imageset')
+              p = folder / 'theme.png'
+              with p.open('rb') as f: h = f.read(26)
+              assert h[:8] == b'\x89PNG\r\n\x1a\n', p
+              assert struct.unpack('>II',h[16:24]) == (1440,2560), p
+              assert h[25] == 6, p
+              assert any(x.get('filename') == 'theme.png' for x in json.loads((folder/'Contents.json').read_text())['images']), p
+              print('PASS',theme,p.stat().st_size)
+          assert (root/'AppIcon.appiconset/icon.png').is_file()
+          PY
       - name: Test lunar calendar
         run: |
           swiftc -O ViePNPlus/LunarCalendar.swift Tests/main.swift -o /tmp/lunar-tests
@@ -20,24 +48,25 @@ jobs:
           xcodegen generate
       - name: Build unsigned iOS app
         run: xcodebuild -project ViePNPlus.xcodeproj -scheme ViePNPlus -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      - name: Package IPA and validate
+      - name: Verify compiled artwork and package IPA
         shell: bash
         run: |
           set -euo pipefail
           APP="build/Build/Products/Release-iphoneos/ViePNPlus.app"
-          test -d "$APP"
-          test -f "$APP/Info.plist"
+          test -s "$APP/Assets.car"
+          xcrun --sdk iphoneos assetutil --info "$APP/Assets.car" > /tmp/assets.json
+          for name in original spring summer autumn christmas mai lantern; do
+            grep -q "theme_$name" /tmp/assets.json || { echo "::error::Missing compiled theme $name"; exit 1; }
+          done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "56"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.0_build56_preview_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.0_build56_unsigned.ipa Payload)
           unzip -t dist/*.ipa
-          ls -lh dist
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build56-preview-unsigned-IPA
+          name: ViePNPlus-build56-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
