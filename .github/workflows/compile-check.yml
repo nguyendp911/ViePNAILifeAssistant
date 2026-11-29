@@ -108,18 +108,19 @@ jobs:
           )
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || echo 'Status bar override skipped'
           APP="sim-build/Build/Products/Release-iphonesimulator/ViePNPlus.app"
           xcrun simctl install "$UDID" "$APP"
           mkdir -p screenshots
           for THEME in christmas mai original summer autumn lantern spring; do
             xcrun simctl terminate "$UDID" com.viepn.ailife || true
             xcrun simctl launch "$UDID" com.viepn.ailife -theme "$THEME" -lowerPanel today
-            sleep 5
+            sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/$THEME.png"
           done
           xcrun simctl shutdown "$UDID"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ViePNPlus-build60-real-simulator-screenshots
           path: screenshots/*.png
