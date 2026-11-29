@@ -6,6 +6,7 @@ on:
       - ViePNPlus-assets.zip
       - 'ViePNPlus/**'
       - project.yml
+      - '.github/workflows/compile-check.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -86,5 +87,41 @@ jobs:
         with:
           name: ViePNPlus-build60-full-artwork-unsigned-IPA
           path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build app for iPhone Simulator
+        run: xcodebuild -project ViePNPlus.xcodeproj -scheme ViePNPlus -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim-build CODE_SIGNING_ALLOWED=NO build
+      - name: Capture real iPhone Simulator screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > /tmp/devices.json
+          UDID=$(python3 - <<'PY'
+          import json
+          groups=json.load(open('/tmp/devices.json'))['devices']
+          devices=[d for k,v in sorted(groups.items(),reverse=True) if 'iOS' in k for d in v if d.get('isAvailable') and d['name'].startswith('iPhone')]
+          assert devices, 'No available iPhone simulator'
+          preferred=['iPhone 16 Pro Max','iPhone 17 Pro Max','iPhone 16 Pro','iPhone 17 Pro']
+          print(next((d['udid'] for n in preferred for d in devices if d['name']==n),devices[0]['udid']))
+          PY
+          )
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          APP="sim-build/Build/Products/Release-iphonesimulator/ViePNPlus.app"
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p screenshots
+          for THEME in christmas mai original summer autumn lantern spring; do
+            xcrun simctl terminate "$UDID" com.viepn.ailife || true
+            xcrun simctl launch "$UDID" com.viepn.ailife -theme "$THEME" -lowerPanel today
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "screenshots/$THEME.png"
+          done
+          xcrun simctl shutdown "$UDID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ViePNPlus-build60-real-simulator-screenshots
+          path: screenshots/*.png
           if-no-files-found: error
           retention-days: 14
