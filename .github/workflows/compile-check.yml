@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 60 — Premium Lunar UI
+name: ViePN Plus+ Build 61 — Layered Paper Shadows
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -78,14 +78,14 @@ jobs:
             grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
           done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "60"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "61"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.4_build60_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.5_build61_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build60-full-artwork-unsigned-IPA
+          name: ViePNPlus-build61-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ViePNPlus-build60-real-simulator-screenshots
+          name: ViePNPlus-build61-real-simulator-screenshots
           path: screenshots/*.png
           if-no-files-found: error
           retention-days: 14

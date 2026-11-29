@@ -59,6 +59,10 @@ struct CalendarHome: View {
                             Color.clear
                         }
                     }
+                    // Shadow follows the actual PNG alpha, not a rectangular panel.
+                    .compositingGroup()
+                    .shadow(color:Color(red:0.28,green:0.15,blue:0.08).opacity(0.32),radius:3,x:0,y:3)
+                    .shadow(color:Color(red:0.25,green:0.15,blue:0.09).opacity(0.22),radius:9,x:0,y:8)
                     .allowsHitTesting(false).accessibilityHidden(true)
                 VStack(spacing:0) {
                     Color.clear.frame(height:h).allowsHitTesting(false)
