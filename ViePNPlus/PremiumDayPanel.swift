@@ -45,6 +45,7 @@ private struct PremiumSurface: View {
 }
 struct PremiumDayPanel: View {
     let selected: Date
+    let topInset: CGFloat
     @Binding var panel: String
     @Binding var note: String
     let photo: UIImage?
@@ -70,7 +71,7 @@ struct PremiumDayPanel: View {
     }
     var body: some View {
         GeometryReader { g in
-            let compact = g.size.height < 380
+            let compact = g.size.height - topInset < 380
             let pad: CGFloat = g.size.width < 350 ? 10 : 15
             ScrollView(showsIndicators:false) {
                 VStack(spacing:8) {
@@ -95,7 +96,7 @@ struct PremiumDayPanel: View {
                     }
                 }
                 .padding(.horizontal,pad)
-                .padding(.top,10)
+                .padding(.top,topInset)
                 .padding(.bottom,12)
                 .frame(maxWidth:.infinity)
             }

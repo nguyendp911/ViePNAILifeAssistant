@@ -44,30 +44,25 @@ struct CalendarHome: View {
     private var dateRange: ClosedRange<Date> { cal.startOfDay(for:LunarCalendar.date(1901,1,1))...LunarCalendar.date(2099,12,31) }
     var body: some View {
         GeometryReader { g in
-            let h = g.size.height/2
+            let h = g.size.height / 2
+            // Scroll viewport begins behind the opaque calendar, not at its visible edge.
+            let overlap = g.size.height * 0.085
             ZStack(alignment: .top) {
-                // One continuous paper canvas. Original torn artwork sits above it.
                 PremiumPaperBackground()
                     .frame(width:g.size.width,height:g.size.height)
+                VStack(spacing:0) {
+                    Color.clear.frame(height:h-overlap).allowsHitTesting(false)
+                    lowerPanel(topInset:overlap+10)
+                        .frame(height:h+overlap)
+                }
+                // CI removes the surplus matte from each original PNG. The transparent
+                // contour is the only boundary, so there is no horizontal gradient mask.
                 Image(actualTheme.asset).resizable().interpolation(.high)
                     .frame(width:g.size.width,height:g.size.height)
-                    .mask(alignment:.top) {
-                        VStack(spacing:0) {
-                            Color.white.frame(height:max(0,h-8))
-                            LinearGradient(colors:[.white,.clear],startPoint:.top,endPoint:.bottom)
-                                .frame(height:18)
-                            Color.clear
-                        }
-                    }
-                    // Shadow follows the actual PNG alpha, not a rectangular panel.
                     .compositingGroup()
-                    .shadow(color:Color(red:0.28,green:0.15,blue:0.08).opacity(0.32),radius:3,x:0,y:3)
-                    .shadow(color:Color(red:0.25,green:0.15,blue:0.09).opacity(0.22),radius:9,x:0,y:8)
+                    .shadow(color:Color(red:0.28,green:0.15,blue:0.08).opacity(0.26),radius:3,x:0,y:3)
+                    .shadow(color:Color(red:0.25,green:0.15,blue:0.09).opacity(0.19),radius:8,x:0,y:6)
                     .allowsHitTesting(false).accessibilityHidden(true)
-                VStack(spacing:0) {
-                    Color.clear.frame(height:h).allowsHitTesting(false)
-                    lowerPanel.frame(height:h)
-                }
                 header(height:h).frame(width:g.size.width,height:h,alignment:.top)
             }.clipped()
         }
@@ -189,8 +184,8 @@ struct CalendarHome: View {
         }.buttonStyle(.plain).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm")
     }
     private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { selected = d } }
-    private var lowerPanel: some View {
-        PremiumDayPanel(selected:selected, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil})
+    private func lowerPanel(topInset:CGFloat) -> some View {
+        PremiumDayPanel(selected:selected, topInset:topInset, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil})
     }
     private func photoURL(_ key:String) -> URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("memory-\(key).jpg") }
     private func loadDay() { note = UserDefaults.standard.string(forKey:"note."+dayKey) ?? ""; photo = UIImage(contentsOfFile:photoURL(dayKey).path); picker = nil }
