@@ -95,8 +95,8 @@ struct MemoryTreeTimeline: View {
     private var header: some View {
         VStack(spacing:10) {
             HStack(spacing:10) {
-                Image(systemName:"tree").font(.system(size:26,weight:.light)).foregroundStyle(accent)
-                    .frame(width:42,height:42).background { PremiumSurface(radius:14) }
+                Image("memory_tree_trunk").resizable().scaledToFit()
+                    .frame(width:34,height:54).accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:3) {
                     Text("Cây kỷ niệm").font(.system(size:22,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
                     Text("\(visible.count) ngày lưu giữ · \(visible.reduce(0){$0+$1.photos.count+$1.videos.count}) khoảnh khắc")
@@ -122,109 +122,116 @@ struct MemoryTreeTimeline: View {
             .frame(maxWidth:.infinity,minHeight:36).background { PremiumSurface(red:active,radius:15) }
     }
     private var tree: some View {
-        VStack(spacing:0) {
+        Group {
             if visible.isEmpty {
                 VStack(spacing:10) {
-                    Image(systemName:"leaf").font(.system(size:36,weight:.light)).foregroundStyle(accent)
+                    Image("memory_tree_trunk").resizable().scaledToFit().frame(width:58,height:174)
+                        .accessibilityHidden(true)
                     Text("Hạt giống đầu tiên").font(.system(size:19,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
                     Text("Thêm ảnh, video hoặc viết một câu chuyện để bắt đầu cây kỷ niệm của bạn.")
                         .font(.system(size:13,design:.serif)).multilineTextAlignment(.center).foregroundStyle(PremiumPalette.muted)
                 }.padding(20).frame(maxWidth:.infinity).background { PremiumSurface(radius:18) }
             } else {
-                ForEach(Array(monthGroups.enumerated()),id:\.offset) { _,group in
-                    if let first = group.first {
-                        Text("THÁNG \(cal.component(.month,from:first.date)) · \(String(cal.component(.year,from:first.date)))")
-                            .font(.system(size:11,weight:.semibold,design:.serif)).tracking(1)
-                            .foregroundStyle(PremiumPalette.red).padding(.horizontal,15).frame(height:32)
-                            .background { PremiumSurface(radius:13) }.padding(.vertical,5)
-                    }
-                    ForEach(Array(group.enumerated()),id:\.element.id) { index,day in
-                        MemoryBranchRow(day:day,left:index%2 == 0,selected:cal.isDate(day.date,inSameDayAs:selected),accent:accent) {
-                            route = MemoryTreeRoute(date:day.date)
+                VStack(spacing:0) {
+                    ForEach(Array(monthGroups.enumerated()),id:\.offset) { _,group in
+                        if let first = group.first {
+                            Text("THÁNG \(cal.component(.month,from:first.date)) · \(String(cal.component(.year,from:first.date)))")
+                                .font(.system(size:11,weight:.semibold,design:.serif)).tracking(0.6)
+                                .foregroundStyle(PremiumPalette.red).padding(.horizontal,12).frame(minHeight:32)
+                                .background { PremiumSurface(radius:13) }.padding(.vertical,8)
+                        }
+                        ForEach(Array(stride(from:0,to:group.count,by:2)),id:\.self) { i in
+                            HStack(alignment:.top,spacing:0) {
+                                memoryCard(group[i])
+                                Color.clear.frame(width:48)
+                                if i+1 < group.count { memoryCard(group[i+1]) }
+                                else { Color.clear.frame(maxWidth:.infinity) }
+                            }.padding(.vertical,7)
                         }
                     }
                 }
+                .padding(.vertical,8)
+                .background {
+                    MemoryTreeSpine()
+                }
                 VStack(spacing:4) {
-                    Image(systemName:"leaf.fill").font(.system(size:23)).foregroundStyle(accent)
+                    Image("premium_ornaments_divider").resizable().scaledToFit().frame(width:90,height:12)
                     Text("Mỗi ngày, một nhánh ký ức").font(.system(size:11,design:.serif)).foregroundStyle(PremiumPalette.muted)
-                }.padding(.top,8).padding(.bottom,12)
+                }.padding(.vertical,12)
             }
+        }
+    }
+    private func memoryCard(_ day:MemoryTreeDay) -> some View {
+        MemoryTreePhotoCard(day:day,selected:cal.isDate(day.date,inSameDayAs:selected)) {
+            route = MemoryTreeRoute(date:day.date)
         }
     }
 }
 
-// The branch occupies a reserved central lane; cards never overlap the trunk.
-private struct MemoryBranchRow: View {
+// Original transparent raster artwork, preserved at its native dimensions.
+// Repeat at a fixed aspect ratio, rather than drawing or stretching a vector trunk.
+private struct MemoryTreeSpine: View {
+    var body: some View {
+        GeometryReader { geo in
+            let width:CGFloat = 84
+            let height = width*3
+            let step = height-8
+            let count = max(1,Int(ceil(geo.size.height/step))+1)
+            ZStack(alignment:.top) {
+                ForEach(0..<count,id:\.self) { i in
+                    Image("memory_tree_trunk")
+                        .resizable().interpolation(.high).scaledToFit()
+                        .frame(width:width,height:height)
+                        .offset(y:CGFloat(i)*step)
+                }
+            }.frame(width:width,height:geo.size.height,alignment:.top)
+                .clipped()
+                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct MemoryTreePhotoCard: View {
     let day: MemoryTreeDay
-    let left: Bool
     let selected: Bool
-    let accent: Color
     let open: () -> Void
     private var c: Calendar { LunarCalendar.civil }
     var body: some View {
-        HStack(alignment:.center,spacing:0) {
-            if left { card; branch; dateLabel }
-            else { dateLabel; branch; card }
-        }
-        .padding(.vertical,5)
-        .background(alignment:.center) {
-            Canvas { ctx,size in
-                let x = size.width/2
-                var p = Path()
-                p.move(to:CGPoint(x:x,y:0))
-                p.addCurve(to:CGPoint(x:x,y:size.height),control1:CGPoint(x:x+6,y:size.height*0.35),control2:CGPoint(x:x-6,y:size.height*0.65))
-                ctx.stroke(p,with:.color(PremiumPalette.gold.opacity(0.64)),style:StrokeStyle(lineWidth:3,lineCap:.round))
-                ctx.stroke(p,with:.color(accent.opacity(0.78)),style:StrokeStyle(lineWidth:1.3,lineCap:.round))
-            }.allowsHitTesting(false).accessibilityHidden(true)
-        }
-    }
-    private var branch: some View {
-        Canvas { ctx,size in
-            let mid = CGPoint(x:size.width/2,y:size.height/2)
-            let edge = CGPoint(x:left ? 0 : size.width,y:mid.y-12)
-            var p = Path()
-            p.move(to:mid); p.addQuadCurve(to:edge,control:CGPoint(x:left ? 6 : size.width-6,y:mid.y+4))
-            ctx.stroke(p,with:.color(accent),style:StrokeStyle(lineWidth:2,lineCap:.round))
-            let r = CGRect(x:mid.x-4,y:mid.y-4,width:8,height:8)
-            ctx.fill(Path(ellipseIn:r),with:.color(PremiumPalette.paper))
-            ctx.stroke(Path(ellipseIn:r),with:.color(PremiumPalette.gold),lineWidth:1.4)
-            var leaf = Path()
-            leaf.move(to:CGPoint(x:mid.x,y:mid.y-18))
-            leaf.addQuadCurve(to:CGPoint(x:mid.x+9,y:mid.y-29),control:CGPoint(x:mid.x+11,y:mid.y-16))
-            leaf.addQuadCurve(to:CGPoint(x:mid.x,y:mid.y-18),control:CGPoint(x:mid.x-1,y:mid.y-27))
-            ctx.fill(leaf,with:.color(accent.opacity(0.8)))
-        }.frame(width:30,height:90).allowsHitTesting(false).accessibilityHidden(true)
-    }
-    private var dateLabel: some View {
-        VStack(spacing:4) {
-            Text(String(c.component(.day,from:day.date))).font(.system(size:30,weight:.bold,design:.serif)).monospacedDigit().foregroundStyle(PremiumPalette.red)
-            Text("Tháng \(c.component(.month,from:day.date))").font(.system(size:11,weight:.semibold,design:.serif))
-            Text("Âm \(LunarCalendar.convert(day.date).label)").font(.system(size:10,design:.serif)).foregroundStyle(PremiumPalette.muted)
-            if selected { Text("Đang chọn").font(.system(size:9,weight:.semibold)).foregroundStyle(accent) }
-        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
-    }
-    private var card: some View {
         Button(action:open) {
-            VStack(alignment:.leading,spacing:6) {
+            VStack(alignment:.leading,spacing:7) {
+                Text("\(c.component(.day,from:day.date))/\(c.component(.month,from:day.date))")
+                    .font(.system(size:15,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
+                    .monospacedDigit().lineLimit(1)
                 if let cover = day.cover {
                     ZStack(alignment:.bottomTrailing) {
                         JournalThumbnail(url:cover,video:day.coverIsVideo,legacy:nil)
                         if day.coverIsVideo { Image(systemName:"play.circle.fill").foregroundStyle(.white).padding(5) }
-                    }.frame(height:82).clipShape(RoundedRectangle(cornerRadius:8))
+                    }.frame(height:90).clipShape(RoundedRectangle(cornerRadius:6))
+                    .padding(3)
+                    .background(Color.white.opacity(0.94),in:RoundedRectangle(cornerRadius:8))
+                    .shadow(color:.black.opacity(0.15),radius:2,y:2)
                 } else {
-                    Image(systemName:"book.closed").font(.system(size:25,weight:.light)).foregroundStyle(accent)
-                        .frame(maxWidth:.infinity,minHeight:50)
+                    Text("Nhật ký").font(.system(size:15,weight:.medium,design:.serif))
+                        .foregroundStyle(PremiumPalette.muted)
+                        .frame(maxWidth:.infinity,minHeight:42)
                 }
                 Text(day.note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? "Khoảnh khắc của ngày" : day.note)
                     .font(.system(size:12,weight:.medium,design:.serif)).lineLimit(3).foregroundStyle(PremiumPalette.ink)
+                    .fixedSize(horizontal:false,vertical:true)
                     .frame(maxWidth:.infinity,alignment:.leading)
-                HStack(spacing:3) {
+                HStack(spacing:5) {
                     if !day.photos.isEmpty { Label("\(day.photos.count)",systemImage:"photo") }
                     if !day.videos.isEmpty { Label("\(day.videos.count)",systemImage:"video") }
                     Spacer(minLength:0)
                     Image(systemName:"chevron.right")
                 }.font(.system(size:10)).foregroundStyle(PremiumPalette.muted)
-            }.padding(9).frame(maxWidth:.infinity,alignment:.leading).background { PremiumSurface(radius:13) }
+            }.padding(9).frame(maxWidth:.infinity,alignment:.leading)
+                .background {
+                    Image("premium_backgrounds_paper_clouds_01").resizable().scaledToFill()
+                        .overlay(Color.white.opacity(0.24)).clipShape(RoundedRectangle(cornerRadius:12))
+                }
+                .overlay { RoundedRectangle(cornerRadius:12).strokeBorder(PremiumPalette.gold.opacity(selected ? 1 : 0.46),lineWidth:selected ? 1.6 : 0.8) }
+                .shadow(color:PremiumPalette.ink.opacity(0.16),radius:3,y:3)
         }.buttonStyle(PremiumPressStyle()).accessibilityLabel("Mở kỷ niệm ngày \(c.component(.day,from:day.date)) tháng \(c.component(.month,from:day.date))")
     }
 }

@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 69 — Memory Tree Timeline
+name: ViePN Plus+ Build 70 — Raster Memory Tree
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -55,6 +55,20 @@ jobs:
               assert any(i.get('filename') == 'asset.png' for i in json.loads((folder/'Contents.json').read_text())['images']), folder
               print('PASS', name)
           PYTHON
+      - name: Verify original high-resolution memory tree PNG
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '6a67d24d3a5a37bb78a16bbb17b93b4a712e4b28d14a4aad1de6ff76934fb5ce  ViePNPlus/MemoryTree.xcassets/memory_tree_trunk.imageset/trunk.png' | shasum -a 256 -c -
+          python3 - <<'PY'
+          import pathlib, struct
+          p = pathlib.Path('ViePNPlus/MemoryTree.xcassets/memory_tree_trunk.imageset/trunk.png')
+          h = p.read_bytes()[:26]
+          assert h[:8] == b'\x89PNG\r\n\x1a\n'
+          assert struct.unpack('>II',h[16:24]) == (724,2172)
+          assert h[25] == 6
+          print('PASS original RGBA tree artwork')
+          PY
       - name: Trim original theme PNGs along each torn paper contour
         shell: bash
         run: |
@@ -63,7 +77,7 @@ jobs:
           /tmp/viepn-artwork/bin/python scripts/trim_torn_edges.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build69-torn-edge-audit
+          name: ViePNPlus-build70-torn-edge-audit
           path: edge-audit/*.png
           if-no-files-found: error
       - name: Test lunar calendar
@@ -89,15 +103,16 @@ jobs:
           for name in premium_backgrounds_paper_clouds_01 premium_backgrounds_paper_clouds_02 premium_backgrounds_paper_clouds_03 premium_backgrounds_paper_clouds_04 premium_backgrounds_paper_clouds_05 premium_buttons_circle_cloud premium_buttons_cta_cloud premium_buttons_tab_normal premium_buttons_tab_selected premium_frames_day_dual_calendar premium_frames_info_cloud premium_frames_info_simple premium_frames_mountain_panel premium_frames_paper_panel premium_frames_tet_panel premium_frames_title_cloud premium_icons_add_calendar premium_icons_calendar premium_icons_check premium_icons_chevron_left premium_icons_chevron_right premium_icons_family premium_icons_flame premium_icons_hourglass premium_icons_incense premium_icons_lotus premium_icons_moon premium_icons_note premium_icons_photo premium_icons_reminder premium_icons_solar_term premium_icons_star premium_icons_yinyang premium_layers_torn_cloud_overlay premium_ornaments_divider; do
             grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
           done
+          grep -q "memory_tree_trunk" /tmp/assets.json || { echo "::error::Missing compiled tree asset"; exit 1; }
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "69"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "70"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.13_build69_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.14_build70_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build69-full-artwork-unsigned-IPA
+          name: ViePNPlus-build70-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
@@ -131,6 +146,21 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$THEME.png"
           done
           xcrun simctl terminate "$UDID" com.viepn.ailife || true
+          # Simulator-only fixtures using existing calendar artwork. No demo data ships in IPA.
+          DATA=$(xcrun simctl get_app_container "$UDID" com.viepn.ailife data)
+          /tmp/viepn-artwork/bin/python - "$DATA" <<'PY'
+          import sys, pathlib, datetime
+          from PIL import Image
+          today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).date()
+          for i, theme in enumerate(('original','summer','autumn','spring')):
+              d = today-datetime.timedelta(days=i*3)
+              folder = pathlib.Path(sys.argv[1])/'Documents'/'LifeJournal'/f'{d.year}-{d.month}-{d.day}'
+              folder.mkdir(parents=True,exist_ok=True)
+              src = pathlib.Path('ViePNPlus/Assets.xcassets')/f'theme_{theme}.imageset'/'theme.png'
+              im=Image.open(src).convert('RGB')
+              im.thumbnail((540,960))
+              im.save(folder/'simulator-preview.jpg',quality=90)
+          PY
           for THEME in original summer; do
             xcrun simctl terminate "$UDID" com.viepn.ailife || true
             xcrun simctl launch "$UDID" com.viepn.ailife -theme "$THEME" -lowerPanel memory
@@ -141,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ViePNPlus-build69-real-simulator-screenshots
+          name: ViePNPlus-build70-real-simulator-screenshots
           path: screenshots/*.png
           if-no-files-found: error
           retention-days: 14
