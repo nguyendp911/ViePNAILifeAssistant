@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 64 — Restore Gold Buttons and Bound Journal
+name: ViePN Plus+ Build 65 — Premium Memory Album
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -63,7 +63,7 @@ jobs:
           /tmp/viepn-artwork/bin/python scripts/trim_torn_edges.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build64-torn-edge-audit
+          name: ViePNPlus-build65-torn-edge-audit
           path: edge-audit/*.png
           if-no-files-found: error
       - name: Test lunar calendar
@@ -90,14 +90,14 @@ jobs:
             grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
           done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "64"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "65"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.8_build64_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.9_build65_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build64-full-artwork-unsigned-IPA
+          name: ViePNPlus-build65-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ViePNPlus-build64-real-simulator-screenshots
+          name: ViePNPlus-build65-real-simulator-screenshots
           path: screenshots/*.png
           if-no-files-found: error
           retention-days: 14

@@ -4,6 +4,7 @@ import UIKit
 import AVKit
 import UniformTypeIdentifiers
 import CoreTransferable
+import ImageIO
 
 private struct JournalMovie: Transferable {
     let url: URL
@@ -37,6 +38,8 @@ struct MemoryJournal: View {
     @State private var showGallery = false
     @State private var page = 0
     @State private var pendingRemoval: JournalMedia?
+    @State private var confirmLegacyRemoval = false
+    @State private var editingStory = false
     private var folder: URL {
         let d = LunarCalendar.civil.dateComponents([.year,.month,.day],from:selected)
         return FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
@@ -180,42 +183,227 @@ struct MemoryJournal: View {
         }.clipShape(RoundedRectangle(cornerRadius:8)).shadow(color:.black.opacity(0.20),radius:2,y:2)
     }
     private var gallery: some View {
-        VStack(spacing:12) {
-            HStack {
-                Button("Đóng") { showGallery = false }.padding(10).background { PremiumSurface(radius:12) }
-                Spacer()
-                Text(count == 0 ? "0 / 0" : "\(min(page+1,count)) / \(count)").font(.headline)
-                Spacer()
-                if page < entries.count {
-                    Button(role:.destructive) { pendingRemoval = entries[page] } label: {
-                        Image(systemName:"trash").frame(width:44,height:44).background { PremiumSurface(radius:12) }
+        GeometryReader { geo in
+            let compact = geo.size.height < 650
+            VStack(spacing:0) {
+                galleryHeader
+                ScrollView(showsIndicators:false) {
+                    VStack(spacing:14) {
+                        galleryDate
+                        galleryPage(height:max(205,min(geo.size.height * (compact ? 0.45 : 0.48),440)))
+                        galleryFilmstrip
+                        galleryStory
                     }
-                } else if legacyPhoto != nil {
-                    Button("Xóa ảnh",role:.destructive) { removeLegacy(); showGallery = false }.padding(10).background { PremiumSurface(radius:12) }
+                    .padding(.horizontal,16)
+                    .padding(.top,10)
+                    .padding(.bottom,16)
+                    .frame(maxWidth:550)
+                    .frame(maxWidth:.infinity)
                 }
-            }.padding(.horizontal)
+                galleryFooter
+            }
+            .frame(width:geo.size.width,height:geo.size.height)
+        }
+        .foregroundStyle(PremiumPalette.ink)
+        .background { PremiumPaperBackground().ignoresSafeArea() }
+        .buttonStyle(.plain)
+        .confirmationDialog("Xóa kỷ niệm này?",isPresented:Binding(get:{pendingRemoval != nil || confirmLegacyRemoval},set:{if !$0 { pendingRemoval = nil; confirmLegacyRemoval = false }}),titleVisibility:.visible) {
+            Button("Xóa",role:.destructive) {
+                if let item = pendingRemoval {
+                    do {
+                        try FileManager.default.removeItem(at:item.url)
+                        reload()
+                        page = max(0,min(page,count-1))
+                        if count == 0 { showGallery = false }
+                    } catch { errorMessage = error.localizedDescription }
+                } else if confirmLegacyRemoval {
+                    removeLegacy()
+                    page = max(0,entries.count-1)
+                    if entries.isEmpty { showGallery = false }
+                }
+                pendingRemoval = nil
+                confirmLegacyRemoval = false
+            }
+            Button("Hủy",role:.cancel) { pendingRemoval = nil; confirmLegacyRemoval = false }
+        } message: { Text("Chỉ xóa bản lưu trong ViePN Plus+, không xóa ảnh gốc trong thư viện.") }
+        .sheet(isPresented:$editingStory) {
+            VStack(spacing:16) {
+                HStack {
+                    Text("Câu chuyện của ngày").font(.system(size:22,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
+                    Spacer()
+                    Button("Xong") { editingStory = false }
+                        .font(.system(size:14,weight:.semibold,design:.serif)).foregroundStyle(.white)
+                        .padding(.horizontal,16).frame(height:44)
+                        .background { PremiumSurface(red:true,radius:14) }
+                }
+                TextEditor(text:$note).font(.system(size:17,design:.serif))
+                    .scrollContentBackground(.hidden)
+                    .padding(10)
+                    .background { PremiumSurface(radius:14) }
+            }
+            .padding(20)
+            .background { PremiumPaperBackground().ignoresSafeArea() }
+            .presentationDetents([.large])
+        }
+    }
+    private var galleryHeader: some View {
+        HStack(spacing:10) {
+            Button { showGallery = false } label: {
+                Image(systemName:"chevron.left").font(.system(size:17,weight:.semibold))
+                    .frame(width:44,height:44).background { PremiumSurface(radius:14) }
+            }.accessibilityLabel("Quay lại")
+            Spacer(minLength:0)
+            VStack(spacing:3) {
+                Text("Nhật ký thời gian").font(.system(size:21,weight:.bold,design:.serif))
+                    .foregroundStyle(PremiumPalette.red).lineLimit(1).minimumScaleFactor(0.75)
+                Text("V I E P N   P L U S +").font(.system(size:8,weight:.semibold)).foregroundStyle(PremiumPalette.gold)
+            }
+            Spacer(minLength:0)
+            Menu {
+                Button { editingStory = true } label: { Label("Sửa câu chuyện",systemImage:"square.and.pencil") }
+                Button(role:.destructive) {
+                    if entries.indices.contains(page) { pendingRemoval = entries[page] }
+                    else if legacyPhoto != nil { confirmLegacyRemoval = true }
+                } label: { Label("Xóa mục đang xem",systemImage:"trash") }
+            } label: {
+                Image(systemName:"ellipsis").font(.system(size:19,weight:.semibold))
+                    .frame(width:44,height:44).background { PremiumSurface(radius:14) }
+            }.accessibilityLabel("Tùy chọn kỷ niệm")
+        }
+        .padding(.horizontal,16).padding(.vertical,8)
+    }
+    private var galleryDate: some View {
+        let c = LunarCalendar.civil
+        let lunar = LunarCalendar.convert(selected)
+        return HStack(spacing:12) {
+            VStack(spacing:0) {
+                Text(String(c.component(.day,from:selected)))
+                    .font(.system(size:35,weight:.bold,design:.serif)).monospacedDigit().foregroundStyle(PremiumPalette.red)
+                Text("THÁNG \(c.component(.month,from:selected))")
+                    .font(.system(size:9,weight:.semibold)).tracking(1)
+            }.frame(width:76)
+            Rectangle().fill(PremiumPalette.gold.opacity(0.35)).frame(width:1,height:44)
+            VStack(alignment:.leading,spacing:5) {
+                Text("\(c.component(.day,from:selected))/\(c.component(.month,from:selected))/\(c.component(.year,from:selected))")
+                    .font(.system(size:16,weight:.bold,design:.serif))
+                Text("Âm lịch · \(lunar.label)")
+                    .font(.system(size:12,design:.serif)).foregroundStyle(PremiumPalette.muted)
+                    .lineLimit(2)
+            }
+            Spacer(minLength:0)
+            Image("premium_icons_lotus").resizable().scaledToFit().frame(width:33,height:33).opacity(0.8)
+        }
+        .padding(10)
+        .background { PremiumSurface(radius:16) }
+    }
+    private func galleryPage(height:CGFloat) -> some View {
+        VStack(spacing:8) {
             TabView(selection:$page) {
                 ForEach(Array(entries.enumerated()),id:\.element.id) { index,item in
-                    if item.isVideo { JournalVideo(url:item.url,active:page == index).tag(index) }
-                    else if let image = UIImage(contentsOfFile:item.url.path) {
-                        Image(uiImage:image).resizable().scaledToFit().tag(index)
-                    } else { Text("Không thể mở ảnh").tag(index) }
-                }
-                if let legacyPhoto { Image(uiImage:legacyPhoto).resizable().scaledToFit().tag(entries.count) }
-            }.tabViewStyle(.page(indexDisplayMode:.always))
-            if !note.isEmpty { ScrollView { Text(note).font(.system(.body,design:.serif)).padding() }.frame(maxHeight:130) }
-        }.padding(.vertical).foregroundStyle(PremiumPalette.ink)
-            .background { PremiumPaperBackground().ignoresSafeArea() }
-            .confirmationDialog("Xóa kỷ niệm này?",isPresented:Binding(get:{pendingRemoval != nil},set:{if !$0 { pendingRemoval = nil }}),titleVisibility:.visible) {
-                Button("Xóa",role:.destructive) {
-                    if let item = pendingRemoval {
-                        do { try FileManager.default.removeItem(at:item.url); reload(); page = max(0,min(page,count-1)); if count == 0 { showGallery = false } }
-                        catch { errorMessage = error.localizedDescription }
+                    if item.isVideo {
+                        JournalVideo(url:item.url,active:page == index).tag(index)
+                    } else {
+                        JournalPhotoPage(url:item.url,legacy:nil).tag(index)
                     }
-                    pendingRemoval = nil
                 }
-                Button("Hủy",role:.cancel) { pendingRemoval = nil }
+                if let legacyPhoto { JournalPhotoPage(url:nil,legacy:legacyPhoto).tag(entries.count) }
             }
+            .tabViewStyle(.page(indexDisplayMode:.never))
+            .frame(height:height)
+            .clipShape(RoundedRectangle(cornerRadius:8))
+            .background(Color.black.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
+            HStack(spacing:8) {
+                galleryArrow(-1)
+                Spacer()
+                Text("KHOẢNH KHẮC \(count == 0 ? 0 : min(page+1,count)) / \(count)")
+                    .font(.system(size:10,weight:.semibold)).tracking(1)
+                    .foregroundStyle(PremiumPalette.muted).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer()
+                galleryArrow(1)
+            }
+        }
+        .padding(10)
+        .background { PremiumSurface(radius:16) }
+        .overlay { RoundedRectangle(cornerRadius:16).strokeBorder(PremiumPalette.gold.opacity(0.18),lineWidth:0.6) }
+        .shadow(color:PremiumPalette.ink.opacity(0.10),radius:5,y:3)
+    }
+    private func galleryArrow(_ delta:Int) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration:0.22)) { page = min(max(0,page+delta),max(0,count-1)) }
+        } label: {
+            Image(systemName:delta < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size:13,weight:.semibold))
+                .frame(width:44,height:36).background { PremiumSurface(radius:12) }
+        }
+        .disabled(delta < 0 ? page <= 0 : page >= count-1)
+        .opacity((delta < 0 ? page <= 0 : page >= count-1) ? 0.38 : 1)
+        .accessibilityLabel(delta < 0 ? "Ảnh trước" : "Ảnh tiếp theo")
+    }
+    private var galleryFilmstrip: some View {
+        VStack(alignment:.leading,spacing:7) {
+            HStack {
+                Text("Những khoảnh khắc").font(.system(size:14,weight:.bold,design:.serif))
+                Spacer()
+                Text("\(photos.count + (legacyPhoto == nil ? 0 : 1)) ảnh · \(videos.count) video")
+                    .font(.system(size:11,design:.serif)).foregroundStyle(PremiumPalette.muted)
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:8) {
+                        ForEach(Array(entries.enumerated()),id:\.element.id) { index,item in
+                            thumbnail(index:index,url:item.url,video:item.isVideo,legacy:nil).id(index)
+                        }
+                        if let legacyPhoto {
+                            thumbnail(index:entries.count,url:nil,video:false,legacy:legacyPhoto).id(entries.count)
+                        }
+                    }.padding(2)
+                }
+                .onAppear { proxy.scrollTo(page,anchor:.center) }
+                .onChange(of:page) { _,value in withAnimation(.easeInOut(duration:0.2)) { proxy.scrollTo(value,anchor:.center) } }
+            }
+        }.padding(12).background { PremiumSurface(radius:14) }
+    }
+    private func thumbnail(index:Int,url:URL?,video:Bool,legacy:UIImage?) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration:0.22)) { page = index }
+        } label: {
+            ZStack(alignment:.bottomTrailing) {
+                JournalThumbnail(url:url,video:video,legacy:legacy)
+                if video { Image(systemName:"play.circle.fill").foregroundStyle(.white).padding(4) }
+            }
+            .frame(width:58,height:66).clipped()
+            .clipShape(RoundedRectangle(cornerRadius:6))
+            .padding(3)
+            .background(page == index ? PremiumPalette.red : Color.white,in:RoundedRectangle(cornerRadius:9))
+            .overlay { RoundedRectangle(cornerRadius:9).strokeBorder(PremiumPalette.gold.opacity(page == index ? 1 : 0.45),lineWidth:page == index ? 1.6 : 0.7) }
+        }.accessibilityLabel("Khoảnh khắc \(index+1)").accessibilityAddTraits(page == index ? .isSelected : [])
+    }
+    private var galleryStory: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Image(systemName:"book.closed").foregroundStyle(PremiumPalette.gold)
+                Text("Câu chuyện của ngày").font(.system(size:16,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
+                Spacer()
+                Button { editingStory = true } label: {
+                    Image(systemName:"square.and.pencil").font(.system(size:15)).frame(width:44,height:36)
+                        .background { PremiumSurface(radius:12) }
+                }.accessibilityLabel("Sửa câu chuyện")
+            }
+            Rectangle().fill(PremiumPalette.gold.opacity(0.25)).frame(height:1)
+            Text(note.isEmpty ? "Viết đôi dòng để lưu giữ cảm xúc của ngày hôm nay…" : note)
+                .font(.system(size:16,design:.serif))
+                .foregroundStyle(note.isEmpty ? PremiumPalette.muted : PremiumPalette.ink)
+                .lineSpacing(5).frame(maxWidth:.infinity,alignment:.leading)
+                .fixedSize(horizontal:false,vertical:true)
+        }.padding(14).background { PremiumSurface(radius:16) }
+    }
+    private var galleryFooter: some View {
+        Button { showGallery = false } label: {
+            Label("Trở về trang lịch",systemImage:"calendar")
+                .font(.system(size:14,weight:.semibold,design:.serif))
+                .foregroundStyle(.white).frame(maxWidth:285).frame(height:44)
+                .background { PremiumSurface(red:true,radius:20) }
+        }.frame(maxWidth:.infinity).padding(.horizontal,16).padding(.vertical,8)
     }
     private func reload() {
         entries = ((try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])) ?? [])
@@ -251,5 +439,86 @@ private struct JournalVideo: View {
         VideoPlayer(player:player).onAppear { player = AVPlayer(url:url) }
             .onChange(of:active) { _,value in if !value { player?.pause() } }
             .onDisappear { player?.pause(); player = nil }
+    }
+}
+
+
+// Decode thumbnails at display size, not the full camera resolution.
+private struct JournalThumbnail: View {
+    let url: URL?
+    let video: Bool
+    let legacy: UIImage?
+    @State private var image: UIImage?
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                PremiumPalette.paper
+                if let image = image ?? legacy {
+                    Image(uiImage:image).resizable().scaledToFill()
+                        .frame(width:g.size.width,height:g.size.height).clipped()
+                } else {
+                    Image(systemName:video ? "film" : "photo").foregroundStyle(PremiumPalette.gold)
+                }
+            }.frame(width:g.size.width,height:g.size.height).clipped()
+        }
+        .task(id:url) {
+            image = nil
+            guard let url else { return }
+            if video {
+                let generator = AVAssetImageGenerator(asset:AVURLAsset(url:url))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width:220,height:220)
+                if let result = try? await generator.image(at:.zero) {
+                    if !Task.isCancelled { image = UIImage(cgImage:result.image) }
+                }
+            } else {
+                let result = await Task.detached(priority:.utility) {
+                    journalDownsample(url,maximum:220)
+                }.value
+                if !Task.isCancelled { image = result }
+            }
+        }
+    }
+}
+private func journalDownsample(_ url:URL,maximum:Int) -> UIImage? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+          let cg = CGImageSourceCreateThumbnailAtIndex(source,0,[
+            kCGImageSourceCreateThumbnailFromImageAlways:true,
+            kCGImageSourceCreateThumbnailWithTransform:true,
+            kCGImageSourceThumbnailMaxPixelSize:maximum
+          ] as CFDictionary) else { return nil }
+    return UIImage(cgImage:cg)
+}
+private struct JournalPhotoPage: View {
+    let url: URL?
+    let legacy: UIImage?
+    @State private var image: UIImage?
+    @State private var zoom: CGFloat = 1
+    @State private var failed = false
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                if let image = image ?? legacy {
+                    Image(uiImage:image).resizable().scaledToFit()
+                        .frame(width:g.size.width,height:g.size.height)
+                        .scaleEffect(zoom)
+                        .onTapGesture(count:2) { withAnimation(.easeInOut(duration:0.2)) { zoom = zoom == 1 ? 2 : 1 } }
+                        .gesture(MagnifyGesture().onChanged { value in zoom = min(3,max(1,value.magnification)) })
+                        .accessibilityLabel("Ảnh kỷ niệm")
+                } else if failed {
+                    Label("Không thể mở ảnh",systemImage:"photo")
+                } else {
+                    ProgressView().tint(PremiumPalette.gold)
+                }
+            }.frame(width:g.size.width,height:g.size.height).clipped()
+        }
+        .task(id:url) {
+            zoom = 1; failed = false; image = nil
+            guard let url else { return }
+            let result = await Task.detached(priority:.userInitiated) {
+                journalDownsample(url,maximum:2400)
+            }.value
+            if !Task.isCancelled { image = result; failed = result == nil }
+        }
     }
 }
