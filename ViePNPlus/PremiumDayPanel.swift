@@ -160,6 +160,7 @@ struct PremiumDayPanel: View {
                 infoTile("Ngày",auspicious ? "Hoàng đạo" : "Hắc đạo","sun.max")
                 infoTile("Nạp âm ngày",napAm,"flame")
             }
+            DailyInformationCards(selected:selected)
             Button {
                 withAnimation(.easeInOut(duration:0.2)) { panel = "fortune" }
             } label: {

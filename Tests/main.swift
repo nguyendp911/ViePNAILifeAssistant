@@ -20,3 +20,24 @@ while date <= end {
  prev = l; count += 1; date = c.date(byAdding:.day,value:1,to:date)!
 }
 print("PASS: \(cases.count) anchor dates; \(count) consecutive dates (1901–2099), lunar month transitions and valid day ranges.")
+
+let sample = DayInformation(date:LunarCalendar.date(2026,11,30))
+precondition(sample.lunarMonthName == "Kỷ Hợi")
+precondition(sample.zodiac == "Ngựa")
+precondition(sample.termIndex == 16 && sample.nextTerm == "Đại tuyết")
+precondition(sample.termInterval.start <= sample.dayStart && sample.termInterval.end > sample.dayStart)
+precondition(sample.dayOfYear == 334 && sample.daysInYear == 365)
+precondition(sample.lunarMonthLength == 30 || sample.lunarMonthLength == 29)
+for year in [1901,2024,2025,2026,2099] {
+    for month in 1...12 {
+        let info = DayInformation(date:LunarCalendar.date(year,month,15))
+        precondition((0..<24).contains(info.termIndex))
+        precondition(info.termInterval.start <= info.dayStart && info.termInterval.end > info.dayStart)
+        precondition(info.lunar.day <= info.lunarMonthLength)
+        for target in [1,15] {
+            let next = info.nextLunarDay(target)!
+            precondition(next > info.dayStart && LunarCalendar.convert(next).day == target)
+        }
+    }
+}
+print("PASS: day information, solar-term boundaries, lunar month and next lunar milestones.")
