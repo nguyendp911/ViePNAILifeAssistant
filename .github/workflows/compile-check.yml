@@ -1,4 +1,4 @@
-name: ViePN Plus+ Build 63 — Life Journal and Torn Buttons
+name: ViePN Plus+ Build 64 — Restore Gold Buttons and Bound Journal
 on:
   push:
     branches: [viepn-plus-build56-check]
@@ -63,7 +63,7 @@ jobs:
           /tmp/viepn-artwork/bin/python scripts/trim_torn_edges.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build63-torn-edge-audit
+          name: ViePNPlus-build64-torn-edge-audit
           path: edge-audit/*.png
           if-no-files-found: error
       - name: Test lunar calendar
@@ -90,14 +90,14 @@ jobs:
             grep -q "$name" /tmp/assets.json || { echo "::error::Missing premium asset $name"; exit 1; }
           done
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.viepn.ailife"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "63"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "64"
           mkdir -p package/Payload dist
           ditto "$APP" package/Payload/ViePNPlus.app
-          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.7_build63_unsigned.ipa Payload)
+          (cd package && /usr/bin/zip -qry -y ../dist/ViePNPlus_1.0.8_build64_unsigned.ipa Payload)
           unzip -t dist/*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ViePNPlus-build63-full-artwork-unsigned-IPA
+          name: ViePNPlus-build64-full-artwork-unsigned-IPA
           path: dist/*.ipa
           if-no-files-found: error
           retention-days: 14
@@ -131,14 +131,17 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$THEME.png"
           done
           xcrun simctl terminate "$UDID" com.viepn.ailife || true
-          xcrun simctl launch "$UDID" com.viepn.ailife -theme original -lowerPanel memory
-          sleep 8
-          xcrun simctl io "$UDID" screenshot "screenshots/memory-original.png"
+          for THEME in original summer; do
+            xcrun simctl terminate "$UDID" com.viepn.ailife || true
+            xcrun simctl launch "$UDID" com.viepn.ailife -theme "$THEME" -lowerPanel memory
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "screenshots/memory-$THEME.png"
+          done
           xcrun simctl shutdown "$UDID"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ViePNPlus-build63-real-simulator-screenshots
+          name: ViePNPlus-build64-real-simulator-screenshots
           path: screenshots/*.png
           if-no-files-found: error
           retention-days: 14

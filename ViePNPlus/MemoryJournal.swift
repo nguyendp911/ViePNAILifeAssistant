@@ -53,51 +53,52 @@ struct MemoryJournal: View {
     var body: some View {
         VStack(spacing:10) {
             VStack(spacing:10) {
-                Text(title).font(.system(size:18,weight:.bold,design:.serif))
-                    .foregroundStyle(PremiumPalette.red).multilineTextAlignment(.center)
-                HStack(spacing:4) {
-                    Rectangle().fill(PremiumPalette.gold.opacity(0.45)).frame(height:1)
-                    Image("premium_ornaments_divider").resizable().scaledToFit().frame(width:30,height:12)
-                    Rectangle().fill(PremiumPalette.gold.opacity(0.45)).frame(height:1)
-                }.padding(.horizontal,26)
-                HStack(alignment:.top,spacing:10) {
-                    collage.frame(maxWidth:.infinity)
-                    Rectangle().fill(PremiumPalette.gold.opacity(0.3)).frame(width:1,height:112)
-                    Text(note.isEmpty ? "Lưu lại câu chuyện và những khoảnh khắc đáng nhớ của ngày này." : note)
-                        .font(.system(size:13,weight:.medium,design:.serif))
-                        .foregroundStyle(PremiumPalette.ink).lineLimit(7)
-                        .frame(maxWidth:.infinity,alignment:.topLeading)
+                Text(title)
+                    .font(.system(size:17,weight:.bold,design:.serif))
+                    .foregroundStyle(PremiumPalette.red)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal:false,vertical:true)
+                    .frame(maxWidth:.infinity)
+                HStack(spacing:6) {
+                    Rectangle().fill(PremiumPalette.gold.opacity(0.35)).frame(height:1)
+                    Image("premium_ornaments_divider").resizable().scaledToFit().frame(width:24,height:10)
+                    Rectangle().fill(PremiumPalette.gold.opacity(0.35)).frame(height:1)
+                }.padding(.horizontal,20)
+                ViewThatFits(in:.horizontal) {
+                    HStack(alignment:.top,spacing:10) {
+                        collage.frame(width:124,height:112)
+                        Rectangle().fill(PremiumPalette.gold.opacity(0.22)).frame(width:1,height:112)
+                        story.frame(minWidth:100,maxWidth:.infinity,alignment:.topLeading)
+                    }
+                    VStack(alignment:.leading,spacing:10) {
+                        collage.frame(height:130)
+                        story.frame(maxWidth:.infinity,alignment:.leading)
+                    }
                 }
-                Divider().overlay(PremiumPalette.gold.opacity(0.2))
+                Rectangle().fill(PremiumPalette.gold.opacity(0.25)).frame(height:1)
                 HStack(spacing:4) {
-                    Label("\(photos.count + (legacyPhoto == nil ? 0 : 1)) ảnh",systemImage:"photo")
-                    Spacer(minLength:2)
-                    Label("\(videos.count) video",systemImage:"video")
-                    Spacer(minLength:2)
-                    Label("Ghi chú",systemImage:"square.and.pencil")
-                }.font(.system(size:12,weight:.semibold,design:.serif))
-                    .foregroundStyle(PremiumPalette.ink).lineLimit(1).minimumScaleFactor(0.75)
-            }.padding(14)
-                .background {
-                    RoundedRectangle(cornerRadius:18).fill(PremiumPalette.paper)
-                    Image("premium_frames_mountain_panel").resizable().opacity(0.62)
-                    RoundedRectangle(cornerRadius:18).strokeBorder(PremiumPalette.gold.opacity(0.75),lineWidth:1.1)
+                    metric("\(photos.count + (legacyPhoto == nil ? 0 : 1)) ảnh","photo")
+                    metric("\(videos.count) video","video")
+                    metric("Ghi chú","square.and.pencil")
                 }
-                .shadow(color:PremiumPalette.gold.opacity(0.23),radius:3,y:3)
+            }
+            .padding(14)
+            .frame(maxWidth:.infinity)
+            .background { PremiumSurface(radius:18) }
             if count > 0 {
                 Button { page = 0; showGallery = true } label: {
                     Label("Xem kỷ niệm trong ngày",systemImage:"play.circle")
                         .font(.system(size:15,weight:.semibold,design:.serif))
-                        .foregroundStyle(.white).frame(maxWidth:295).frame(height:44)
-                        .background { TornPaperButtonSurface(red:true) }
+                        .foregroundStyle(.white).frame(maxWidth:285).frame(height:41)
+                        .background { PremiumSurface(red:true,radius:20) }
                 }.buttonStyle(.plain)
             }
             PhotosPicker(selection:$selection,maxSelectionCount:20,matching:.any(of:[.images,.videos])) {
                 Label(importing ? "Đang lưu…" : "Thêm ảnh & video",systemImage:"plus.circle")
                     .font(.system(size:14,weight:.semibold,design:.serif))
                     .foregroundStyle(count == 0 ? Color.white : PremiumPalette.ink)
-                    .frame(maxWidth:295).frame(height:44)
-                    .background { TornPaperButtonSurface(red:count == 0,seed:7) }
+                    .frame(maxWidth:285).frame(height:41)
+                    .background { PremiumSurface(red:count == 0,radius:20) }
             }.buttonStyle(.plain).disabled(importing)
             VStack(alignment:.leading,spacing:7) {
                 Label("Ghi chú trong ngày",systemImage:"square.and.pencil").font(.system(size:14,weight:.bold,design:.serif))
@@ -117,29 +118,54 @@ struct MemoryJournal: View {
         } message: { Text(errorMessage ?? "") }
         .fullScreenCover(isPresented:$showGallery) { gallery }
     }
+    private var story: some View {
+        Text(note.isEmpty ? "Lưu lại câu chuyện và những khoảnh khắc đáng nhớ của ngày này." : note)
+            .font(.system(size:13,weight:.medium,design:.serif))
+            .foregroundStyle(PremiumPalette.ink)
+            .lineLimit(5)
+            .fixedSize(horizontal:false,vertical:true)
+    }
+    private func metric(_ title:String,_ icon:String) -> some View {
+        HStack(spacing:4) {
+            Image(systemName:icon).foregroundStyle(PremiumPalette.gold)
+            Text(title).foregroundStyle(PremiumPalette.ink)
+        }
+        .font(.system(size:11,weight:.semibold,design:.serif))
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth:.infinity,minHeight:24)
+    }
     private var collage: some View {
-        ZStack(alignment:.bottomTrailing) {
-            if let first = photos.first {
-                picture(first.url).frame(height:115).rotationEffect(.degrees(-3))
-            } else if let legacyPhoto {
-                framedImage(legacyPhoto).frame(height:115).rotationEffect(.degrees(-3))
-            } else if !videos.isEmpty {
-                Image(systemName:"play.rectangle.fill").font(.system(size:34)).foregroundStyle(PremiumPalette.gold)
-                    .frame(maxWidth:.infinity).frame(height:115).background { TornPaperButtonSurface() }
-            } else {
-                VStack(spacing:6) {
-                    Image(systemName:"photo.on.rectangle.angled").font(.system(size:27,weight:.light))
-                    Text("Chưa có ảnh").font(.system(size:11,design:.serif))
-                }.foregroundStyle(PremiumPalette.gold)
-                    .frame(maxWidth:.infinity).frame(height:115).background { TornPaperButtonSurface() }
-            }
-            if photos.count > 1 {
-                picture(photos[1].url).frame(width:55,height:48).rotationEffect(.degrees(7)).offset(x:3,y:-4)
-            }
-            if photos.count > 2 {
-                picture(photos[2].url).frame(width:52,height:42).rotationEffect(.degrees(-6)).offset(x:1,y:3)
-            }
-        }.padding(4).accessibilityHidden(true)
+        GeometryReader { g in
+            let w = g.size.width
+            let h = g.size.height
+            ZStack(alignment:.bottomTrailing) {
+                Group {
+                    if let first = photos.first {
+                        picture(first.url)
+                    } else if let legacyPhoto {
+                        framedImage(legacyPhoto)
+                    } else {
+                        VStack(spacing:5) {
+                            Image(systemName:videos.isEmpty ? "photo.on.rectangle.angled" : "play.rectangle.fill")
+                                .font(.system(size:26,weight:.light))
+                            Text(videos.isEmpty ? "Chưa có ảnh" : "Video").font(.system(size:11,design:.serif))
+                        }.foregroundStyle(PremiumPalette.gold)
+                            .frame(maxWidth:.infinity,maxHeight:.infinity)
+                            .background { PremiumSurface(radius:10) }
+                    }
+                }.frame(width:max(1,w-12),height:max(1,h-12))
+                    .rotationEffect(.degrees(-2))
+                    .frame(width:w,height:h,alignment:.topLeading)
+                if photos.count > 2 {
+                    picture(photos[2].url).frame(width:42,height:37)
+                        .rotationEffect(.degrees(-3)).offset(x:-5,y:-24)
+                }
+                if photos.count > 1 {
+                    picture(photos[1].url).frame(width:49,height:42)
+                        .rotationEffect(.degrees(3)).offset(x:-3,y:-3)
+                }
+            }.frame(width:w,height:h).clipped()
+        }.accessibilityHidden(true)
     }
     @ViewBuilder private func picture(_ url:URL) -> some View {
         if let image = UIImage(contentsOfFile:url.path) { framedImage(image) }
@@ -150,22 +176,22 @@ struct MemoryJournal: View {
             Image(uiImage:image).resizable().scaledToFill()
                 .frame(width:max(1,g.size.width-8),height:max(1,g.size.height-8)).clipped()
                 .frame(width:g.size.width,height:g.size.height)
-                .background { TornPaperButtonSurface() }
-        }.clipShape(TornPaperShape()).shadow(color:.black.opacity(0.20),radius:2,y:2)
+                .background { PremiumSurface(radius:12) }
+        }.clipShape(RoundedRectangle(cornerRadius:8)).shadow(color:.black.opacity(0.20),radius:2,y:2)
     }
     private var gallery: some View {
         VStack(spacing:12) {
             HStack {
-                Button("Đóng") { showGallery = false }.padding(10).background { TornPaperButtonSurface() }
+                Button("Đóng") { showGallery = false }.padding(10).background { PremiumSurface(radius:12) }
                 Spacer()
                 Text(count == 0 ? "0 / 0" : "\(min(page+1,count)) / \(count)").font(.headline)
                 Spacer()
                 if page < entries.count {
                     Button(role:.destructive) { pendingRemoval = entries[page] } label: {
-                        Image(systemName:"trash").frame(width:44,height:44).background { TornPaperButtonSurface() }
+                        Image(systemName:"trash").frame(width:44,height:44).background { PremiumSurface(radius:12) }
                     }
                 } else if legacyPhoto != nil {
-                    Button("Xóa ảnh",role:.destructive) { removeLegacy(); showGallery = false }
+                    Button("Xóa ảnh",role:.destructive) { removeLegacy(); showGallery = false }.padding(10).background { PremiumSurface(radius:12) }
                 }
             }.padding(.horizontal)
             TabView(selection:$page) {

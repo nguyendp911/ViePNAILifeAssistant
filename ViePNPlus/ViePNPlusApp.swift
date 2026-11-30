@@ -296,7 +296,8 @@ private struct PremiumDatePicker: View {
             }
             Button { selection = draft; dismiss() } label: {
                 Label("Xác nhận ngày",systemImage:"checkmark").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth:.infinity).padding(16).background { TornPaperButtonSurface(red:true,tint:tint) }
+                    .frame(maxWidth:.infinity).padding(16).background(tint,in:RoundedRectangle(cornerRadius:17))
+                    .overlay { RoundedRectangle(cornerRadius:17).strokeBorder(gold,lineWidth:1) }
             }.padding(.horizontal,20).padding(.vertical,12)
         }.background(Color(red:0.98,green:0.96,blue:0.92)).buttonStyle(.plain).tint(tint)
     }
@@ -305,7 +306,7 @@ private struct PremiumDatePicker: View {
         if let date = cal.date(byAdding:.month,value:delta,to:LunarCalendar.date(year,month,1)), range.contains(date) { withAnimation(.easeInOut(duration:0.18)) { displayed = date } }
     }
     private func arrow(_ delta:Int) -> some View {
-        Button { move(delta) } label: { Image(systemName:delta<0 ? "chevron.left" : "chevron.right").font(.headline).frame(width:40,height:40).background { TornPaperButtonSurface() } }
+        Button { move(delta) } label: { Image(systemName:delta<0 ? "chevron.left" : "chevron.right").font(.headline).frame(width:40,height:40).background(.white,in:Circle()) }
             .accessibilityLabel(delta<0 ? "Tháng trước" : "Tháng sau")
     }
     private func cell(_ date:Date) -> some View {
@@ -319,8 +320,8 @@ private struct PremiumDatePicker: View {
                     .foregroundStyle(chosen ? Color.white : (special ? tint : Color.secondary))
             }.foregroundStyle(chosen ? Color.white : (cal.component(.weekday,from:date)==1 ? tint : Color.primary))
                 .frame(maxWidth:.infinity).frame(height:46)
-                .background { if chosen { TornPaperButtonSurface(red:true,tint:tint) } else { Color.white.opacity(0.65).clipShape(RoundedRectangle(cornerRadius:11)) } }
-                .overlay { if !chosen && cal.isDateInToday(date) { RoundedRectangle(cornerRadius:11).strokeBorder(gold,lineWidth:1.3) } }
+                .background(chosen ? tint : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:11))
+                .overlay { RoundedRectangle(cornerRadius:11).strokeBorder(chosen || cal.isDateInToday(date) ? gold : Color.clear,lineWidth:1.3) }
         }.disabled(!range.contains(date)).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm").accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

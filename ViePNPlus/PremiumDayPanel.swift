@@ -31,7 +31,7 @@ private struct PremiumPlate: View {
 }
 // PNG artwork has generous transparent margins; controls use a full-size
 // material surface, with the original artwork retained as ornament.
-private struct PremiumSurface: View {
+struct PremiumSurface: View {
     var red = false
     var radius: CGFloat = 14
     var body: some View {
@@ -80,7 +80,7 @@ struct PremiumDayPanel: View {
                         .foregroundStyle(PremiumPalette.red)
                         .padding(.horizontal,32)
                         .frame(height:36)
-                        .background { TornPaperButtonSurface() }
+                        .background { PremiumSurface(radius:13) }
                         .overlay(alignment:.leading) {
                             Image("premium_ornaments_divider").resizable().scaledToFit().frame(width:25,height:20).padding(.leading,3).allowsHitTesting(false)
                         }
@@ -103,11 +103,12 @@ struct PremiumDayPanel: View {
         }.foregroundStyle(PremiumPalette.ink)
     }
     private var tabBar: some View {
-        HStack(spacing:8) {
+        HStack(spacing:3) {
             tab("Thông tin","premium_icons_calendar","today")
             tab("Vạn sự","premium_icons_yinyang","fortune")
             tab("Kỷ niệm","premium_icons_photo","memory")
-        }.padding(.vertical,3)
+        }.padding(3)
+        .background { PremiumSurface(radius:21) }
     }
     private func tab(_ title:String,_ icon:String,_ value:String) -> some View {
         let active = panel == value || (value == "today" && !["fortune","memory"].contains(panel))
@@ -118,9 +119,9 @@ struct PremiumDayPanel: View {
             HStack(spacing:4) {
                 Image(icon).resizable().scaledToFit().frame(width:17,height:17)
                 Text(title).font(.system(size:14,weight:.semibold,design:.serif)).lineLimit(1).minimumScaleFactor(0.8)
-            }.foregroundStyle(active ? Color.white : PremiumPalette.ink)
-            .frame(maxWidth:.infinity).frame(height:40)
-            .background { TornPaperButtonSurface(red:active) }
+            }.foregroundStyle(active ? Color.white : PremiumPalette.muted)
+            .frame(maxWidth:.infinity).frame(height:36)
+            .background { if active { PremiumSurface(red:true,radius:18) } }
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -131,7 +132,7 @@ struct PremiumDayPanel: View {
                     Text(weekday).font(.system(size:12,weight:.semibold,design:.serif))
                         .foregroundStyle(.white)
                         .padding(.horizontal,10).frame(height:23)
-                        .background { TornPaperButtonSurface(red:true) }
+                        .background { PremiumSurface(red:true,radius:10) }
                     Text(String(day)).font(.system(size:compact ? 55 : 64,weight:.bold,design:.serif))
                         .monospacedDigit().foregroundStyle(PremiumPalette.red)
                         .contentTransition(.numericText())
@@ -168,7 +169,7 @@ struct PremiumDayPanel: View {
                     Image(systemName:"chevron.right").font(.system(size:11,weight:.semibold))
                 }.foregroundStyle(Color(red:1,green:0.96,blue:0.85))
                     .frame(maxWidth:285).frame(height:41)
-                    .background { TornPaperButtonSurface(red:true) }
+                    .background { PremiumSurface(red:true,radius:20) }
             }.buttonStyle(.plain)
             if let event = LunarCalendar.event(selected) {
                 Label(event,systemImage:"sparkles").font(.system(size:13,weight:.semibold,design:.serif))
