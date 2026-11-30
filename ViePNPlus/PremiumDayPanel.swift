@@ -80,7 +80,7 @@ struct PremiumDayPanel: View {
                         .foregroundStyle(PremiumPalette.red)
                         .padding(.horizontal,32)
                         .frame(height:36)
-                        .background { PremiumSurface(radius:13) }
+                        .background { TornPaperButtonSurface() }
                         .overlay(alignment:.leading) {
                             Image("premium_ornaments_divider").resizable().scaledToFit().frame(width:25,height:20).padding(.leading,3).allowsHitTesting(false)
                         }
@@ -103,12 +103,11 @@ struct PremiumDayPanel: View {
         }.foregroundStyle(PremiumPalette.ink)
     }
     private var tabBar: some View {
-        HStack(spacing:3) {
+        HStack(spacing:8) {
             tab("Thông tin","premium_icons_calendar","today")
             tab("Vạn sự","premium_icons_yinyang","fortune")
             tab("Kỷ niệm","premium_icons_photo","memory")
-        }.padding(3)
-        .background { PremiumSurface(radius:21) }
+        }.padding(.vertical,3)
     }
     private func tab(_ title:String,_ icon:String,_ value:String) -> some View {
         let active = panel == value || (value == "today" && !["fortune","memory"].contains(panel))
@@ -119,9 +118,9 @@ struct PremiumDayPanel: View {
             HStack(spacing:4) {
                 Image(icon).resizable().scaledToFit().frame(width:17,height:17)
                 Text(title).font(.system(size:14,weight:.semibold,design:.serif)).lineLimit(1).minimumScaleFactor(0.8)
-            }.foregroundStyle(active ? Color.white : PremiumPalette.muted)
-            .frame(maxWidth:.infinity).frame(height:36)
-            .background { if active { PremiumSurface(red:true,radius:18) } }
+            }.foregroundStyle(active ? Color.white : PremiumPalette.ink)
+            .frame(maxWidth:.infinity).frame(height:40)
+            .background { TornPaperButtonSurface(red:active) }
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -132,7 +131,7 @@ struct PremiumDayPanel: View {
                     Text(weekday).font(.system(size:12,weight:.semibold,design:.serif))
                         .foregroundStyle(.white)
                         .padding(.horizontal,10).frame(height:23)
-                        .background { PremiumSurface(red:true,radius:10) }
+                        .background { TornPaperButtonSurface(red:true) }
                     Text(String(day)).font(.system(size:compact ? 55 : 64,weight:.bold,design:.serif))
                         .monospacedDigit().foregroundStyle(PremiumPalette.red)
                         .contentTransition(.numericText())
@@ -169,7 +168,7 @@ struct PremiumDayPanel: View {
                     Image(systemName:"chevron.right").font(.system(size:11,weight:.semibold))
                 }.foregroundStyle(Color(red:1,green:0.96,blue:0.85))
                     .frame(maxWidth:285).frame(height:41)
-                    .background { PremiumSurface(red:true,radius:20) }
+                    .background { TornPaperButtonSurface(red:true) }
             }.buttonStyle(.plain)
             if let event = LunarCalendar.event(selected) {
                 Label(event,systemImage:"sparkles").font(.system(size:13,weight:.semibold,design:.serif))
@@ -217,31 +216,7 @@ struct PremiumDayPanel: View {
             .background { PremiumSurface() }
     }
     private var memoryContent: some View {
-        VStack(alignment:.leading,spacing:10) {
-            if let photo {
-                Image(uiImage:photo).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:250)
-                    .clipShape(RoundedRectangle(cornerRadius:12)).padding(5)
-                    .background { PremiumSurface() }
-            } else {
-                VStack(spacing:7) {
-                    Image(systemName:"photo.on.rectangle.angled").font(.system(size:33,weight:.light)).foregroundStyle(PremiumPalette.gold)
-                    Text("Lưu một khoảnh khắc của ngày này").font(.system(size:14,weight:.medium,design:.serif))
-                }.frame(maxWidth:.infinity,minHeight:100)
-                .background { PremiumSurface() }
-            }
-            HStack {
-                PhotosPicker(selection:$picker,matching:.images) {
-                    Label(photo == nil ? "Thêm ảnh" : "Đổi ảnh",systemImage:"plus.circle").font(.system(size:14,weight:.semibold,design:.serif))
-                        .foregroundStyle(.white).frame(maxWidth:.infinity).frame(height:36)
-                        .background { PremiumSurface(red:true,radius:18) }
-                }.buttonStyle(.plain)
-                if photo != nil {
-                    Button(role:.destructive,action:removePhoto) {
-                        Text("Xóa ảnh").font(.system(size:14,weight:.medium,design:.serif)).foregroundStyle(PremiumPalette.red)
-                            .frame(maxWidth:.infinity).frame(height:36).background { PremiumSurface(radius:18) }
-                    }.buttonStyle(.plain)
-                }
-            }
-        }
+        MemoryJournal(selected:selected, note:$note, legacyPhoto:photo, removeLegacy:removePhoto)
+            .id(cal.startOfDay(for:selected))
     }
 }
