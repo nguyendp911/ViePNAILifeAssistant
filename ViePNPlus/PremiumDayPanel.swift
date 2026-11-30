@@ -57,6 +57,7 @@ struct PremiumDayPanel: View {
     let photo: UIImage?
     @Binding var picker: PhotosPickerItem?
     let removePhoto: () -> Void
+    let refreshDay: () -> Void
     private let cal = LunarCalendar.civil
     private var lunar: LunarDate { LunarCalendar.convert(selected) }
     private var day: Int { cal.component(.day,from:selected) }
@@ -226,7 +227,6 @@ struct PremiumDayPanel: View {
             .background { PremiumSurface() }
     }
     private var memoryContent: some View {
-        MemoryJournal(selected:selected, note:$note, legacyPhoto:photo, removeLegacy:removePhoto)
-            .id(cal.startOfDay(for:selected))
+        MemoryTreeTimeline(selected:selected, refreshDay:refreshDay)
     }
 }

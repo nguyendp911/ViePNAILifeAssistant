@@ -191,7 +191,7 @@ struct CalendarHome: View {
     }
     private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { withAnimation(premiumMotion && !reduceMotion ? .easeInOut(duration:0.25) : nil) { selected = d } } }
     private func lowerPanel(topInset:CGFloat) -> some View {
-        PremiumDayPanel(selected:selected, topInset:topInset, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil})
+        PremiumDayPanel(selected:selected, topInset:topInset, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil},refreshDay:loadDay)
     }
     private func photoURL(_ key:String) -> URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("memory-\(key).jpg") }
     private func loadDay() { note = UserDefaults.standard.string(forKey:"note."+dayKey) ?? ""; photo = UIImage(contentsOfFile:photoURL(dayKey).path); picker = nil }

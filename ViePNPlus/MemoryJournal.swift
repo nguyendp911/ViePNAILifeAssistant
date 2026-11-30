@@ -444,7 +444,7 @@ private struct JournalVideo: View {
 
 
 // Decode thumbnails at display size, not the full camera resolution.
-private struct JournalThumbnail: View {
+struct JournalThumbnail: View {
     let url: URL?
     let video: Bool
     let legacy: UIImage?
