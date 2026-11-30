@@ -41,3 +41,11 @@ for year in [1901,2024,2025,2026,2099] {
     }
 }
 print("PASS: day information, solar-term boundaries, lunar month and next lunar milestones.")
+
+precondition(SolarTermArticle.all.count == 24)
+for y in [1900,1901,2024,2025,2026,2099] {
+ let records = SolarTermRecord.year(y)
+ precondition(records.count == 24 && Set(records.map(\.index)).count == 24)
+ for r in records { precondition(r.start < r.end && LunarCalendar.civil.component(.year,from:r.start) == y) }
+}
+print("PASS: 24 unique articles and annual solar-term records.")

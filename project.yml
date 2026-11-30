@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    CURRENT_PROJECT_VERSION: 66
-    MARKETING_VERSION: 1.0.10
+    CURRENT_PROJECT_VERSION: 67
+    MARKETING_VERSION: 1.0.11
 targets:
   ViePNPlus:
     type: application

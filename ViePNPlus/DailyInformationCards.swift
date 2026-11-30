@@ -35,34 +35,7 @@ struct DailyInformationCards: View {
                     .fixedSize(horizontal:false,vertical:true)
             }
             section("Tiết khí trong ngày","premium_icons_solar_term") {
-                HStack(alignment:.firstTextBaseline) {
-                    Text(LunarCalendar.terms[info.termIndex]).font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
-                    Spacer(minLength:6)
-                    Text("Mùa \(info.season)").font(.system(size:12,weight:.semibold,design:.serif))
-                        .padding(.horizontal,10).padding(.vertical,6).background { PremiumSurface(radius:9) }
-                }
-                Text(info.termMeaning).font(.system(size:14,design:.serif)).lineSpacing(3)
-                    .fixedSize(horizontal:false,vertical:true)
-                let interval = info.termInterval
-                let progress = min(1,max(0,info.dayStart.timeIntervalSince(interval.start)/interval.end.timeIntervalSince(interval.start)))
-                ProgressView(value:progress).tint(PremiumPalette.gold)
-                HStack {
-                    Text("Từ \(intervalLabel(interval.start))")
-                    Spacer()
-                    Text("Đến \(intervalLabel(interval.end))")
-                }.font(.system(size:11)).foregroundStyle(PremiumPalette.muted)
-                line
-                row("Tiết khí tiếp theo",info.nextTerm)
-                row("Ngày chuyển tiết (ước tính)",dateLabel(interval.end))
-                Text("Tính theo vị trí Mặt Trời lúc 00:00, giờ Việt Nam (UTC+7). Mùa và tên tiết khí là quy ước lịch pháp, không phải dự báo thời tiết.")
-                    .font(.system(size:11)).foregroundStyle(PremiumPalette.muted).fixedSize(horizontal:false,vertical:true)
-                Button { showTermGuide = true } label: {
-                    Label("Khám phá 24 tiết khí",systemImage:"book.closed")
-                        .font(.system(size:13,weight:.semibold,design:.serif))
-                        .foregroundStyle(PremiumPalette.red)
-                        .frame(maxWidth:.infinity,minHeight:40)
-                        .background { PremiumSurface(radius:15) }
-                }.buttonStyle(.plain)
+                SolarTermSummary(info:info) { showTermGuide = true }
             }
             section("Nhịp thời gian","premium_icons_calendar") {
                 row("Ngày trong năm","\(info.dayOfYear) / \(info.daysInYear)")
@@ -74,7 +47,7 @@ struct DailyInformationCards: View {
                 Text("Các mốc trên tính từ ngày đang chọn, không phải ngày hôm nay.")
                     .font(.system(size:11)).foregroundStyle(PremiumPalette.muted)
             }
-        }.sheet(isPresented:$showTermGuide) { termGuide }
+        }.fullScreenCover(isPresented:$showTermGuide) { SolarTermAtlas(selected:selected) }
     }
     private var line: some View {
         Rectangle().fill(PremiumPalette.gold.opacity(0.22)).frame(height:0.7)
@@ -99,31 +72,5 @@ struct DailyInformationCards: View {
             content()
         }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
             .background { PremiumSurface(radius:16) }
-    }
-    private var termGuide: some View {
-        VStack(spacing:10) {
-            HStack {
-                Text("24 tiết khí").font(.system(size:23,weight:.bold,design:.serif)).foregroundStyle(PremiumPalette.red)
-                Spacer()
-                Button("Đóng") { showTermGuide = false }.font(.system(size:14,weight:.semibold,design:.serif))
-                    .padding(.horizontal,16).frame(height:44).background { PremiumSurface(radius:14) }
-            }.padding(.horizontal,16).padding(.top,12)
-            ScrollView {
-                VStack(spacing:10) {
-                    Text("Một năm được chia thành 24 mốc, cách nhau 15° kinh độ biểu kiến Mặt Trời. Các diễn giải về mùa vụ mang tính văn hóa và lịch sử.")
-                        .font(.system(size:14,design:.serif)).fixedSize(horizontal:false,vertical:true)
-                    ForEach(0..<24,id:\.self) { i in
-                        let idx = (i+21)%24
-                        section(LunarCalendar.terms[idx],"premium_icons_solar_term") {
-                            Text("Kinh độ \(idx*15)°").font(.system(size:11)).foregroundStyle(PremiumPalette.gold)
-                            Text(DayInformation.meanings[idx]).font(.system(size:14,design:.serif))
-                                .fixedSize(horizontal:false,vertical:true)
-                        }
-                    }
-                }.padding(.horizontal,16).padding(.bottom,20)
-            }.scrollIndicators(.hidden)
-        }.foregroundStyle(PremiumPalette.ink)
-            .background { PremiumPaperBackground().ignoresSafeArea() }
-            .buttonStyle(.plain).presentationDetents([.large])
     }
 }
