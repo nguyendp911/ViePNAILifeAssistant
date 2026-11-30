@@ -94,7 +94,7 @@ struct MemoryJournal: View {
                         .font(.system(size:15,weight:.semibold,design:.serif))
                         .foregroundStyle(.white).frame(maxWidth:285).frame(height:41)
                         .background { PremiumSurface(red:true,radius:20) }
-                }.buttonStyle(.plain)
+                }.buttonStyle(PremiumPressStyle())
             }
             PhotosPicker(selection:$selection,maxSelectionCount:20,matching:.any(of:[.images,.videos])) {
                 Label(importing ? "Đang lưu…" : "Thêm ảnh & video",systemImage:"plus.circle")
@@ -102,7 +102,7 @@ struct MemoryJournal: View {
                     .foregroundStyle(count == 0 ? Color.white : PremiumPalette.ink)
                     .frame(maxWidth:285).frame(height:41)
                     .background { PremiumSurface(red:count == 0,radius:20) }
-            }.buttonStyle(.plain).disabled(importing)
+            }.buttonStyle(PremiumPressStyle()).disabled(importing)
             VStack(alignment:.leading,spacing:7) {
                 Label("Ghi chú trong ngày",systemImage:"square.and.pencil").font(.system(size:14,weight:.bold,design:.serif))
                 TextField("Viết câu chuyện của bạn…",text:$note,axis:.vertical)
@@ -206,7 +206,7 @@ struct MemoryJournal: View {
         }
         .foregroundStyle(PremiumPalette.ink)
         .background { PremiumPaperBackground().ignoresSafeArea() }
-        .buttonStyle(.plain)
+        .buttonStyle(PremiumPressStyle())
         .confirmationDialog("Xóa kỷ niệm này?",isPresented:Binding(get:{pendingRemoval != nil || confirmLegacyRemoval},set:{if !$0 { pendingRemoval = nil; confirmLegacyRemoval = false }}),titleVisibility:.visible) {
             Button("Xóa",role:.destructive) {
                 if let item = pendingRemoval {

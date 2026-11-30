@@ -34,12 +34,16 @@ private struct PremiumPlate: View {
 struct PremiumSurface: View {
     var red = false
     var radius: CGFloat = 14
+    @Environment(\.chromeTheme) private var theme
     var body: some View {
-        RoundedRectangle(cornerRadius:radius)
+        let chrome = SeasonalChrome.resolve(theme)
+        return RoundedRectangle(cornerRadius:radius)
             .fill(LinearGradient(colors:red ? [Color(red:0.65,green:0.15,blue:0.12),PremiumPalette.red] : [Color(red:1,green:0.98,blue:0.92),Color(red:0.95,green:0.89,blue:0.78)],startPoint:.top,endPoint:.bottom))
             .overlay { RoundedRectangle(cornerRadius:radius).strokeBorder(LinearGradient(colors:[Color(red:1,green:0.88,blue:0.60),PremiumPalette.gold],startPoint:.top,endPoint:.bottom),lineWidth:1.2) }
             .overlay { RoundedRectangle(cornerRadius:max(1,radius-3)).strokeBorder(.white.opacity(0.50),lineWidth:0.6).padding(3) }
-            .shadow(color:PremiumPalette.gold.opacity(0.18),radius:2,x:0,y:2)
+            .overlay { if !red { RoundedRectangle(cornerRadius:radius).fill(chrome.wash.opacity(0.15)).allowsHitTesting(false) } }
+            .overlay { SeasonalBorder(radius:radius) }
+            .shadow(color:chrome.accent.opacity(0.15),radius:3,x:0,y:2)
             .allowsHitTesting(false)
     }
 }
@@ -47,6 +51,8 @@ struct PremiumDayPanel: View {
     let selected: Date
     let topInset: CGFloat
     @Binding var panel: String
+    @Environment(\.chromeMotion) private var motion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var note: String
     let photo: UIImage?
     @Binding var picker: PhotosPickerItem?
@@ -89,11 +95,13 @@ struct PremiumDayPanel: View {
                         }
                         .accessibilityAddTraits(.isHeader)
                     tabBar
-                    switch panel {
-                    case "memory": memoryContent
-                    case "fortune": fortuneContent
-                    default: overview(compact:compact)
-                    }
+                    Group {
+                        switch panel {
+                        case "memory": memoryContent
+                        case "fortune": fortuneContent
+                        default: overview(compact:compact)
+                        }
+                    }.seasonalReveal()
                 }
                 .padding(.horizontal,pad)
                 .padding(.top,topInset)
@@ -113,7 +121,7 @@ struct PremiumDayPanel: View {
     private func tab(_ title:String,_ icon:String,_ value:String) -> some View {
         let active = panel == value || (value == "today" && !["fortune","memory"].contains(panel))
         return Button {
-            withAnimation(.easeInOut(duration:0.18)) { panel = value }
+            withAnimation(motion && !reduceMotion ? .easeInOut(duration:0.18) : nil) { panel = value }
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
             HStack(spacing:4) {
@@ -123,7 +131,7 @@ struct PremiumDayPanel: View {
             .frame(maxWidth:.infinity).frame(height:36)
             .background { if active { PremiumSurface(red:true,radius:18) } }
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+        }.buttonStyle(PremiumPressStyle()).accessibilityAddTraits(active ? .isSelected : [])
     }
     private func overview(compact:Bool) -> some View {
         VStack(spacing:9) {
@@ -162,7 +170,7 @@ struct PremiumDayPanel: View {
             }
             DailyInformationCards(selected:selected)
             Button {
-                withAnimation(.easeInOut(duration:0.2)) { panel = "fortune" }
+                withAnimation(motion && !reduceMotion ? .easeInOut(duration:0.2) : nil) { panel = "fortune" }
             } label: {
                 HStack(spacing:7) {
                     Image(systemName:"checkmark.circle").font(.system(size:16,weight:.medium))
@@ -171,7 +179,7 @@ struct PremiumDayPanel: View {
                 }.foregroundStyle(Color(red:1,green:0.96,blue:0.85))
                     .frame(maxWidth:285).frame(height:41)
                     .background { PremiumSurface(red:true,radius:20) }
-            }.buttonStyle(.plain)
+            }.buttonStyle(PremiumPressStyle())
             if let event = LunarCalendar.event(selected) {
                 Label(event,systemImage:"sparkles").font(.system(size:13,weight:.semibold,design:.serif))
                     .frame(maxWidth:.infinity,alignment:.leading).padding(12)

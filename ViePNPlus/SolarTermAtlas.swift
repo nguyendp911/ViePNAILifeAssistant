@@ -48,7 +48,7 @@ struct SolarTermSummary: View {
                     Image(systemName:"chevron.right").font(.caption.bold())
                 }.foregroundStyle(.white).padding(.horizontal,15).frame(minHeight:44)
                     .background { PremiumSurface(red:true,radius:18) }
-            }.buttonStyle(.plain)
+            }.buttonStyle(PremiumPressStyle())
         }
     }
 }
@@ -90,7 +90,7 @@ struct SolarTermAtlas: View {
                 }.padding(.horizontal,16).padding(.bottom,20).frame(maxWidth:560).frame(maxWidth:.infinity)
             }.scrollIndicators(.hidden)
         }.padding(.top,8).foregroundStyle(PremiumPalette.ink)
-            .background { PremiumPaperBackground().ignoresSafeArea() }.buttonStyle(.plain)
+            .background { PremiumPaperBackground().ignoresSafeArea() }.buttonStyle(PremiumPressStyle())
     }
     private var catalog: some View {
         VStack(spacing:10) {

@@ -25,6 +25,8 @@ enum Theme: String, CaseIterable, Identifiable {
 
 struct CalendarHome: View {
     @AppStorage("theme") private var theme = Theme.auto.rawValue
+    @AppStorage("premiumMotion") private var premiumMotion = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("lowerPanel") private var panel = "today"
     @State private var selected = LunarCalendar.civil.startOfDay(for: Date())
     @State private var showSettings = false
@@ -63,6 +65,7 @@ struct CalendarHome: View {
                     .shadow(color:Color(red:0.28,green:0.15,blue:0.08).opacity(0.26),radius:3,x:0,y:3)
                     .shadow(color:Color(red:0.25,green:0.15,blue:0.09).opacity(0.19),radius:8,x:0,y:6)
                     .allowsHitTesting(false).accessibilityHidden(true)
+                SeasonalAmbient().frame(width:g.size.width,height:h)
                 header(height:h).frame(width:g.size.width,height:h,alignment:.top)
             }.clipped()
         }
@@ -83,6 +86,8 @@ struct CalendarHome: View {
             Task { do { guard let data = try await item.loadTransferable(type:Data.self), let image = UIImage(data:data), let jpeg = image.jpegData(compressionQuality:0.85) else { throw CocoaError(.fileReadCorruptFile) }; try jpeg.write(to:photoURL(key),options:.atomic); if dayKey == key { photo = image } } catch { photoError = true } }
         }
         .alert("Không thể lưu ảnh",isPresented:$photoError) { Button("OK",role:.cancel) {} }
+        .environment(\.chromeTheme,actualTheme)
+        .environment(\.chromeMotion,premiumMotion)
     }
     // The approved artwork is the calendar's only background.
     private var darkArtwork: Bool { actualTheme == .christmas || actualTheme == .lantern }
@@ -144,7 +149,7 @@ struct CalendarHome: View {
             .gesture(DragGesture(minimumDistance:40).onEnded { if abs($0.translation.width) > abs($0.translation.height) { move($0.translation.width < 0 ? 1 : -1) } })
             Spacer(minLength:0)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PremiumPressStyle())
         .shadow(color:inkShadow,radius:1,x:0,y:1)
         .padding(.horizontal,22)
         .padding(.top,5)
@@ -161,7 +166,7 @@ struct CalendarHome: View {
         let special = l.day == 1 || l.day == 15
         let dayColor = isSelected ? Color.white : (sunday ? festivalInk : calendarInk)
         let lunarColor = isSelected ? Color.white : (special ? festivalInk : lunarInk)
-        return Button { selected = date } label: {
+        return Button { withAnimation(premiumMotion && !reduceMotion ? .easeInOut(duration:0.20) : nil) { selected = date } } label: {
             VStack(spacing:0) {
                 Text("\(cal.component(.day,from:date))")
                     .font(.system(size:height < 23 ? 12 : 15,weight:isSelected ? .bold : .semibold))
@@ -180,17 +185,18 @@ struct CalendarHome: View {
                     RoundedRectangle(cornerRadius:8).strokeBorder(isSelected ? Color(red:1,green:0.80,blue:0.36) : festivalInk,lineWidth:isSelected ? 1.2 : 1)
                 }
             }
+            .overlay { if isSelected { SelectedDayGlow() } }
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm")
+        }.buttonStyle(PremiumPressStyle()).accessibilityLabel("Ngày \(cal.component(.day,from:date)) dương, \(l.label) âm")
     }
-    private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { selected = d } }
+    private func move(_ offset:Int) { if let d = cal.date(byAdding:.month,value:offset,to:selected), (1901...2099).contains(cal.component(.year,from:d)) { withAnimation(premiumMotion && !reduceMotion ? .easeInOut(duration:0.25) : nil) { selected = d } } }
     private func lowerPanel(topInset:CGFloat) -> some View {
         PremiumDayPanel(selected:selected, topInset:topInset, panel:$panel, note:Binding(get:{note},set:{value in note = value; UserDefaults.standard.set(value,forKey:"note."+dayKey)}),photo:photo,picker:$picker,removePhoto:{try? FileManager.default.removeItem(at:photoURL(dayKey)); photo = nil})
     }
     private func photoURL(_ key:String) -> URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("memory-\(key).jpg") }
     private func loadDay() { note = UserDefaults.standard.string(forKey:"note."+dayKey) ?? ""; photo = UIImage(contentsOfFile:photoURL(dayKey).path); picker = nil }
     private var themeSheet: some View {
-        NavigationStack { ScrollView { LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:16) { ForEach(Theme.allCases) { t in Button { theme = t.rawValue; showSettings = false } label: { VStack(spacing:6) { if t == .auto { Image(systemName:"calendar.badge.clock").font(.largeTitle).frame(maxWidth:.infinity).frame(height:105).background(.orange.opacity(0.13),in:RoundedRectangle(cornerRadius:12)) } else { GeometryReader { p in Image(t.asset).resizable().frame(width:p.size.width,height:p.size.height*2,alignment:.top) }.frame(height:105).clipped().clipShape(RoundedRectangle(cornerRadius:12)) }; HStack { Text(t.name).font(.subheadline.bold()); Spacer(); if theme == t.rawValue { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) } } }.padding(8).background(Color.white,in:RoundedRectangle(cornerRadius:15)) }.buttonStyle(.plain) } }.padding() }.background(Color(red:0.97,green:0.95,blue:0.91)).navigationTitle("Bộ chủ đề").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Đóng") { showSettings = false } } } }
+        NavigationStack { ScrollView { Toggle("Hiệu ứng chuyển động",isOn:$premiumMotion).tint(PremiumPalette.red).padding(14).background { PremiumSurface(radius:14) }.padding(.horizontal).padding(.top,10); LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:16) { ForEach(Theme.allCases) { t in Button { theme = t.rawValue; showSettings = false } label: { VStack(spacing:6) { if t == .auto { Image(systemName:"calendar.badge.clock").font(.largeTitle).frame(maxWidth:.infinity).frame(height:105).background(.orange.opacity(0.13),in:RoundedRectangle(cornerRadius:12)) } else { GeometryReader { p in Image(t.asset).resizable().frame(width:p.size.width,height:p.size.height*2,alignment:.top) }.frame(height:105).clipped().clipShape(RoundedRectangle(cornerRadius:12)) }; HStack { Text(t.name).font(.subheadline.bold()); Spacer(); if theme == t.rawValue { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) } } }.padding(8).background(Color.white,in:RoundedRectangle(cornerRadius:15)) }.buttonStyle(PremiumPressStyle()) } }.padding() }.background(Color(red:0.97,green:0.95,blue:0.91)).navigationTitle("Bộ chủ đề").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Đóng") { showSettings = false } } } }
     }
 }
 
@@ -299,7 +305,7 @@ private struct PremiumDatePicker: View {
                     .frame(maxWidth:.infinity).padding(16).background(tint,in:RoundedRectangle(cornerRadius:17))
                     .overlay { RoundedRectangle(cornerRadius:17).strokeBorder(gold,lineWidth:1) }
             }.padding(.horizontal,20).padding(.vertical,12)
-        }.background(Color(red:0.98,green:0.96,blue:0.92)).buttonStyle(.plain).tint(tint)
+        }.background(Color(red:0.98,green:0.96,blue:0.92)).buttonStyle(PremiumPressStyle()).tint(tint)
     }
     private func jump(_ y:Int,_ m:Int) { displayed = LunarCalendar.date(y,m,1) }
     private func move(_ delta:Int) {
